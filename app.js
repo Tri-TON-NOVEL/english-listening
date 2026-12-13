@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v49"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v50"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -209,7 +209,7 @@ function renderTest(item) {
     ${prompt}
     ${!askEn() && tstate.hint && !tstate.open ? `<p class="hintline">${esc(hintOf(en))}</p>` : ""}
     ${heard}${lastHtml}
-    ${tstate.open ? `<div class="answer">${answer}</div>` : `<div class="answer closed" data-reveal>？ 答え（タップで表示）</div>`}`;
+    ${tstate.open ? `<div class="answer">${answer}</div>` : `<div class="reveal-row"><button type="button" class="btn primary" data-reveal>${dictating() ? "答え合わせ" : "答えを見る"}</button></div>`}`;
 }
 function renderTestControls() {
   if (!testing()) return;
@@ -223,8 +223,6 @@ function renderTestControls() {
   { const run = started && !paused; $("t-replay").textContent = run ? "⏸" : "▶"; $("t-replay").setAttribute("aria-label", !started ? "スタート" : run ? "一時停止" : "再開"); $("t-replay").title = $("t-replay").getAttribute("aria-label"); }
   $("t-right").disabled = $("t-wrong").disabled = !tstate.open; // 答え（または判定）を見る前は押せない（押し間違いで記録しないように）
   $("t-undo").hidden = !lastJudge;
-  $("t-reveal").disabled = tstate.open;
-  $("t-reveal").textContent = dictating() ? "答え合わせ" : "答えを見る";
 }
 
 function renderKnownBtn() {
@@ -530,7 +528,6 @@ $("t-stop").onclick = () => {
   $("status").textContent = autoShadow() ? "止めました。▶ でこの問題から始めます。" : "止めました。";
 };
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
-$("t-reveal").onclick = reveal;
 $("t-mic").onclick = () => listen();
 $("t-known").onclick = () => { const it = player.current; if (!it) return; const k = keyOf(it), on = !isKnown(k); setKnown(k, on); $("status").textContent = on ? "完全に覚えた、にしました（「範囲」→「まだ覚えていないもの」で出なくなります）。" : "覚えたを外しました。"; renderCard(); renderSummary(); };
 $("t-right").onclick = () => judge(true);

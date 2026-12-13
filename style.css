@@ -231,3 +231,7 @@ dialog .row { flex-wrap: wrap; }
 .modebar .seg button { padding: 3px 12px; font-size: 13px; }
 .modebar .speed { font-size: 13px; }
 .modebar .speed input { width: 90px; }
+/* 答え・日本語を見るのは、どちらもカードの中のボタン */
+.reveal-row { margin-top: 12px; }
+.card .ja.hidden { display: inline-block; color: transparent; font-size: 0; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 6px 16px; cursor: pointer; }
+.card .ja.hidden::after { content: "日本語を見る"; color: var(--accent); font-size: 14px; }
