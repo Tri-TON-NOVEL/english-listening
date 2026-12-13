@@ -52,9 +52,7 @@
 <footer class="controls">
   <!-- 1段目：その場面で使うボタン（学習もテストも同じ形の丸いボタン） -->
   <div class="opts">
-    <button id="again" class="chip learn-only" title="今の項目を最初から">🔁 もう一度</button>
-    <button id="loop-one" class="chip learn-only" aria-pressed="false" title="今の項目だけをくり返し流します（聞いた回数は1回だけ数えます）">🔂 これだけ</button>
-    <button id="t-again" class="chip test-only" title="今の問題を最初から">🔁 もう一度</button>
+    <button id="repeat" class="chip learn-only" title="押すたびに くり返しなし → 全部くり返す → 1つだけくり返す">🔁 オフ</button>
     <button id="t-hint" class="chip test-only">ヒント</button>
     <button id="t-mic" class="chip mic test-only">🎤 話して答える</button>
     <button id="t-known" class="chip known-btn" aria-pressed="false" title="完全に覚えたときにチェック">✓ 覚えた</button>
@@ -176,7 +174,6 @@
         <legend>流し方</legend>
         <label>1項目の繰り返し <input type="number" id="s-repeat" min="1" max="10" step="1" inputmode="numeric"></label>
         <label><input type="checkbox" id="s-continuous"> 次の項目へ自動で進む（連続再生）</label>
-        <label><input type="checkbox" id="s-loop"> 最後まで行ったら最初に戻る</label>
         <label>例文の英語音声 <select id="s-take"><option value="1">1回目の読み上げ</option><option value="2">2回目の読み上げ</option></select></label>
         <label>単語の日本語 <select id="s-ja-scope"><option value="first">最初の意味だけ</option><option value="all">すべての意味</option></select></label>
       </fieldset>

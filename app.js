@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v58"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v59"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -306,7 +306,7 @@ if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("play", () => player.play());
   navigator.mediaSession.setActionHandler("pause", () => player.pause());
   navigator.mediaSession.setActionHandler("nexttrack", () => player.go(1));
-  navigator.mediaSession.setActionHandler("previoustrack", () => player.go(-1));
+  navigator.mediaSession.setActionHandler("previoustrack", () => learnPrev());
 }
 
 // ---- イベント ----
@@ -343,7 +343,8 @@ const playTest = (it, lang) => {
     }, { once: true }));
   }
 };
-const speakPrompt = () => { const it = player.current; if (it) playTest(it, askEn() ? "en" : "ja"); };
+let promptAt = 0; // 問題を流し始めた時刻（⏮ の判断に使う）
+const speakPrompt = () => { const it = player.current; if (it) { promptAt = Date.now(); playTest(it, askEn() ? "en" : "ja"); } };
 function reveal() {
   if (tstate.open) return;
   const it = player.current;
@@ -530,7 +531,6 @@ function togglePause() {
 }
 // ▶ ボタン：学習と同じく、押すたびに 再生 ⇔ 一時停止（止まっていればスタート）
 $("t-replay").onclick = () => { if (!started) replayTest(); else togglePause(); };
-$("t-again").onclick = replayTest;
 // 止める：流れている音・録音・自動で次へ進む流れを、すべて止める（学習・テストの切り替えなどで使う）
 function stopTest() {
   paused = false; resumeFn = null; started = false;
@@ -543,7 +543,8 @@ $("t-mic").onclick = () => listen();
 $("t-known").onclick = () => { const it = player.current; if (!it) return; const k = keyOf(it), on = !isKnown(k); setKnown(k, on); $("status").textContent = on ? "完全に覚えた、にしました（「範囲」→「まだ覚えていないもの」で出なくなります）。" : "覚えたを外しました。"; renderCard(); renderSummary(); };
 $("t-right").onclick = () => judge(true);
 $("t-wrong").onclick = () => judge(false);
-$("t-prev").onclick = () => player.go(-1);
+// ⏮：問題を流してから2秒たっていればこの問題をもう一度、すぐなら前の問題へ
+$("t-prev").onclick = () => { if (started && Date.now() - promptAt > 2000) replayTest(); else player.go(-1); };
 $("t-next").onclick = () => player.go(1);
 $("study").onclick = e => {
   started = false; paused = false; resumeFn = null; cancelAuto(); $("status").textContent = "";
@@ -574,14 +575,22 @@ player.addEventListener("status", e => { $("status").textContent = e.detail; });
 player.addEventListener("error", e => { $("status").textContent = e.detail; });
 
 $("play").onclick = () => player.toggle();
-$("again").onclick = () => player.jump(player.index, true);
-// 🔂 これだけ：今の項目だけを止めるまでくり返す（聞いた回数は数えない）
-function renderLoopOne() { $("loop-one").setAttribute("aria-pressed", String(!!settings.loopOne)); $("loop-one").classList.toggle("on", !!settings.loopOne); }
-$("loop-one").onclick = () => {
-  settings.loopOne = !settings.loopOne; loopCounted.clear(); renderLoopOne(); player.settingsChanged();
-  $("status").textContent = settings.loopOne ? "🔂 この項目だけをくり返します（聞いた回数は1回だけ数えます）。⏭ で次の項目をくり返します。もう一度押すと戻ります。" : "くり返しをやめました。";
+// くり返しボタン（音楽アプリと同じく、押すたびに切り替わる）：オフ → 🔁 全部 → 🔂 1つ
+//   1つ：今の項目だけを止めるまでくり返す。⏭ で次の項目をくり返す。聞いた回数は各項目1回だけ
+const REPEAT = { off: "🔁 オフ", all: "🔁 全部", one: "🔂 1つ" };
+const repeatMode = () => settings.loopOne ? "one" : settings.loop ? "all" : "off";
+function renderRepeat() { const m = repeatMode(); $("repeat").textContent = REPEAT[m]; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "くり返し：" + { off: "なし", all: "全部", one: "1つだけ" }[m]); }
+$("repeat").onclick = () => {
+  const next = { off: "all", all: "one", one: "off" }[repeatMode()];
+  settings.loop = next === "all"; settings.loopOne = next === "one"; loopCounted.clear(); saveSettings(); renderRepeat(); player.settingsChanged();
+  $("status").textContent = { off: "くり返しなし。", all: "🔁 最後まで行ったら最初に戻ります。", one: "🔂 この項目だけをくり返します（聞いた回数は1回だけ）。⏭ で次の項目をくり返します。" }[next];
 };
-$("prev").onclick = () => player.go(-1);
+renderRepeat();
+// ⏮：流れ始めて2秒たっていれば今の項目を最初から、すぐなら前の項目へ（音楽アプリと同じ）
+let enAt = 0;
+player.addEventListener("step", e => { if (e.detail === "en") enAt = Date.now(); });
+function learnPrev() { if (player.playing && Date.now() - enAt > 2000) player.jump(player.index, true); else player.go(-1); }
+$("prev").onclick = learnPrev;
 $("next").onclick = () => player.go(1);
 $("pos-slider").oninput = e => player.jump(+e.target.value);
 // レベルの先頭へ・次のレベルへ（今の範囲の中で。範囲がひとつのレベルなら、範囲を次のレベルに変える）
@@ -894,7 +903,7 @@ function syncSettingsForm() {
   $("s-en-rate").value = settings.enRate; $("s-en-rate-out").textContent = settings.enRate.toFixed(1) + "×";
   $("s-ja-rate").value = settings.jaRate; $("s-ja-rate-out").textContent = settings.jaRate.toFixed(1) + "×";
   $("s-gap").value = settings.gapEnJa; $("s-interval").value = settings.interval; $("s-repeat").value = settings.repeat;
-  $("s-continuous").checked = settings.continuous; $("s-loop").checked = settings.loop;
+  $("s-continuous").checked = settings.continuous;
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
@@ -912,7 +921,7 @@ $("settings-dialog").addEventListener("input", () => {
   settings.gapEnJa = num($("s-gap").value, 0, 60, settings.gapEnJa);
   settings.interval = num($("s-interval").value, 0, 120, settings.interval);
   settings.repeat = Math.round(num($("s-repeat").value, 1, 10, settings.repeat));
-  settings.continuous = $("s-continuous").checked; settings.loop = $("s-loop").checked;
+  settings.continuous = $("s-continuous").checked;
   settings.sentenceTake = +$("s-take").value; settings.wordJaScope = $("s-ja-scope").value;
   settings.jaDisplay = $("s-ja-display").value; settings.bold = $("s-bold").checked;
 settings.shadowHideEn = $("s-shadow-hide-en").checked; settings.myVoice = $("s-my-voice").checked; settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked; settings.shadowButton = $("s-shadow-button").checked; settings.shadowFactor = Math.min(5, Math.max(1, parseFloat($("s-shadow-factor").value) || 1.5));
