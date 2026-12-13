@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v26"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v27"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -334,13 +334,16 @@ function stopListening(cancel = false) {
   if (cancel) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} tstate.listening = false; stopMic(); }
   else try { r.stop(); } catch {}
 }
-function listen() {
-  if (rec) { stopListening(); return; }
+// iPhone の注意：音声を流している最中・直後に音声認識を始めると「aborted」で止まることがある。
+//   → 始める前に音を止める。始めてすぐ aborted になったら、少し待って新しく作り直し、1回だけやり直す。
+function listen(retry = false) {
+  if (rec && !retry) { stopListening(); return; }
   const it = player.current; if (!it) return;
-  player.pause();
+  player.pause(); window.speechSynthesis?.cancel();
   const SR = getSR(); const r = new SR();
   r.lang = "en-US"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
-  let alts = [];
+  let alts = [], startedAt = 0, again = false;
+  r.onstart = () => { startedAt = Date.now(); };
   r.onresult = e => {
     const res = [...e.results];
     if (res.length === 1) alts = [...res[0]].map(a => a.transcript);
@@ -348,26 +351,34 @@ function listen() {
     tstate.interim = alts[0] || ""; renderCard();
   };
   r.onerror = e => {
+    if (e.error === "aborted" && !retry && !alts.length && (!startedAt || Date.now() - startedAt < 2000)) { again = true; return; }
     const msg = { "not-allowed": "マイクか音声認識が許可されていません（iPhone: 設定 → アプリ → Safari → マイク、設定 → プライバシーとセキュリティ → 音声認識）。",
       "service-not-allowed": "この端末・ブラウザでは音声認識を使えません（ホーム画面のアプリで使えないときは Safari で開いて試してください）。",
       "no-speech": "声が聞き取れませんでした。もう一度押して話してください。", "audio-capture": "マイクが見つかりません。",
-      "network": "音声認識の通信ができませんでした。" }[e.error] || "音声認識のエラー：" + e.error;
+      "network": "音声認識の通信ができませんでした。",
+      "aborted": "音声認識が途中で止まりました。音が鳴り終わってから、もう一度押してください。" }[e.error] || "音声認識のエラー：" + e.error;
     $("status").textContent = msg;
   };
   r.onend = () => {
     if (rec === r) rec = null;
+    if (again) { // すぐ止まったので、少し待って作り直す
+      rec = r; // 待っている間に押されても二重に始めない
+      setTimeout(() => { if (rec === r) { rec = null; listen(true); } }, 700);
+      return;
+    }
     tstate.listening = false;
     if (alts.length) {
       tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts) : judgeWord(it.w.word, alts);
       tstate.open = true;
-      if (settings.testSpeak) playTest(it, "en");
+      // 認識が終わりきってから、お手本を流す（すぐ鳴らすと次の認識に響くことがある）
+      if (settings.testSpeak) setTimeout(() => { if (player.current === it && !rec) playTest(it, "en"); }, 400);
     }
     renderCard();
   };
   rec = r;
   tstate.listening = true; tstate.interim = ""; tstate.result = null; $("status").textContent = "";
   renderCard();
-  startWithMic(r);
+  startWithMic(r); // 押した操作の中で始める（iPhone は、操作の外で始めると止められることがある）
 }
 
 // 設定で選んだマイクで聞く（Chrome / Edge は音声認識にマイクを渡せる。渡せないブラウザでは既定のマイク）
@@ -391,7 +402,7 @@ document.addEventListener("pointerdown", () => { userActed = true; }, { capture:
 $("t-replay").onclick = speakPrompt;
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
 $("t-reveal").onclick = reveal;
-$("t-mic").onclick = listen;
+$("t-mic").onclick = () => listen();
 $("t-right").onclick = () => judge(true);
 $("t-wrong").onclick = () => judge(false);
 $("t-prev").onclick = () => player.go(-1);
