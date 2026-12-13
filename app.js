@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v47"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v48"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -878,7 +878,12 @@ function syncSettingsForm() {
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
 $("s-my-voice").checked = settings.myVoice; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck; $("s-shadow-button").checked = settings.shadowButton; $("s-shadow-factor").value = settings.shadowFactor;
 }
-$("open-settings").onclick = () => { syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; $("settings-dialog").showModal(); };
+function openSettings(tab = "play") {
+  syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; prepData();
+  showTab("settings-dialog", tab);
+  if (!$("settings-dialog").open) $("settings-dialog").showModal();
+}
+$("open-settings").onclick = () => openSettings();
 const num = (v, lo, hi, d) => { const x = parseFloat(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 $("settings-dialog").addEventListener("input", () => {
   settings.enRate = +$("s-en-rate").value; settings.jaRate = +$("s-ja-rate").value;
@@ -896,6 +901,7 @@ settings.myVoice = $("s-my-voice").checked; settings.testSpeak = $("s-test-speak
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
+  if (e.target.id.startsWith("d-")) return;
   if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
@@ -910,16 +916,15 @@ function renderDevice() {
   const size = packs.reduce((a, p) => a + p.size, 0);
   $("d-device").textContent = `取り込み済み: ${lv.length ? "レベル " + lv.join("・") : "音声なし"}（音声 ${fmtMB(size)}）／データ作成 ${st.built ? new Date(st.built).toLocaleString("ja-JP") : "-"}`;
 }
-function openData() {
+function prepData() {
   $("d-client").value = localStorage.getItem(CLIENT_KEY) || "";
   $("d-version").textContent = APP_VERSION;
   // フォルダを選べない端末（iPhone / iPad）ではアップロード欄を出さない
   $("d-upload-box").hidden = !("webkitdirectory" in document.createElement("input")) || /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
   renderDevice();
-  $("data-dialog").showModal();
 }
-$("open-data").onclick = openData;
+function openData() { openSettings("data"); }
 $("d-client").addEventListener("change", () => localStorage.setItem(CLIENT_KEY, $("d-client").value.trim()));
 
 let busy = false;
@@ -1090,11 +1095,13 @@ function statsHtml() {
     ${missedList.length ? `<h3>よく言えない・書けない単語（シャドーイング・書き取り・日→英）</h3><div class="chips">${missedList.join("")}</div>` : ""}
     <p class="hint">苦手なものだけを練習するには「範囲」→「苦手なものだけ」を選んでください。</p>`;
 }
-$("open-stats").onclick = () => {
+function openRecords(tab = "stats") {
   if (!data) return;
   $("st-body").innerHTML = statsHtml();
-  $("stats-dialog").showModal();
-};
+  showTab("stats-dialog", tab);
+  if (!$("stats-dialog").open) $("stats-dialog").showModal();
+}
+$("open-stats").onclick = () => openRecords();
 // 苦手な項目を押したら、その項目を開く（今の範囲に無ければ、範囲を「すべて」に戻す）
 $("st-body").addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) { $("stats-dialog").close(); gotoKey(b.dataset.goto); } });
 function gotoKey(k) {
@@ -1153,11 +1160,11 @@ function renderList() {
       <label class="ls-known"><input type="checkbox" data-ls-known ${r.k ? "checked" : ""}> 覚えた</label>
       <button type="button" class="linkish ls-label" data-goto="${k}">${esc(label)}</button>
       <div class="ls-meta">テスト ○${r.c || 0} ×${r.x || 0} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${r.t ? `<br>最後のテスト: ${lastTest(r)}` : ""}${r.pt && n ? `<br>最後に聞いた: ${when(r.pt)}` : ""}${Object.keys(r.m || {}).length > 1 ? `<br>${modes}` : ""}</div>
-      <button type="button" class="ex-btn sub" data-ls-clear>消す</button>
+      <button type="button" class="btn small" data-ls-clear>消す</button>
     </div>`;
-  }).join("") + (rows.length > lsShow ? `<p><button type="button" class="ex-btn sub" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
+  }).join("") + (rows.length > lsShow ? `<p><button type="button" class="btn" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
 }
-$("open-list").onclick = () => { if (!data) return; lsShow = 200; $("stats-dialog").close(); renderList(); $("list-dialog").showModal(); };
+$("stats-dialog").addEventListener("tab", e => { if (e.detail === "list") { lsShow = 200; renderList(); } });
 for (const id of ["ls-kind", "ls-filter", "ls-sort"]) $(id).addEventListener("change", () => { lsShow = 200; renderList(); });
 $("ls-body").addEventListener("change", e => {
   if (!e.target.matches("[data-ls-known]")) return;
@@ -1168,7 +1175,7 @@ $("ls-body").addEventListener("click", e => {
   if (e.target.closest("[data-ls-more]")) { lsShow += 200; renderList(); return; }
   const row = e.target.closest("[data-k]"); if (!row) return;
   const k = row.dataset.k;
-  if (e.target.closest("[data-goto]")) { $("list-dialog").close(); gotoKey(k); return; }
+  if (e.target.closest("[data-goto]")) { $("stats-dialog").close(); gotoKey(k); return; }
   if (e.target.closest("[data-ls-clear]")) {
     const fl = clearFields(); if (!fl) return;
     const label = row.querySelector(".ls-label").textContent.slice(0, 40);
@@ -1202,3 +1209,13 @@ $("t-undo").onclick = () => {
   if (i >= 0 && i !== player.index) player.jump(i); else renderCard();
   $("status").textContent = `直前の ${j.ok ? "○" : "×"} を取り消しました。`;
 };
+
+// ---- 画面（ダイアログ）のタブ：上のタブで中身を切り替える。開くたびに先頭へ ----
+function showTab(id, name) {
+  const d = $(id);
+  for (const b of d.querySelectorAll(".dlg-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
+  for (const p of d.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
+  d.dataset.tab = name; d.scrollTop = 0;
+  d.dispatchEvent(new CustomEvent("tab", { detail: name }));
+}
+for (const t of document.querySelectorAll("dialog .dlg-tabs")) t.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(t.closest("dialog").id, b.dataset.tab); });

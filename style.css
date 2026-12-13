@@ -146,7 +146,6 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 .stats .linkish { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; font-family: Georgia, serif; }
 .stats .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .stats .chip { font-family: Georgia, serif; font-size: 14px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); }
-#stats-dialog { max-height: 90vh; }
 .card .extra { color: #b9770e; text-decoration: line-through; }
 .list-filter { display: flex; flex-wrap: wrap; gap: 6px; }
 .statelist .ls-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
@@ -154,10 +153,7 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 .statelist .ls-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .statelist .ls-meta { grid-column: 2; font-size: 12px; color: var(--muted); }
 .statelist [data-ls-clear] { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; }
-#list-dialog { max-height: 90vh; width: min(640px, 96vw); }
 .position .lv-btn { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
-#list-dialog form { padding-top: 0; }
-#list-dialog .ls-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
 /* どの画面も「閉じる」は上部に置き、そこはスクロールしない */
 dialog form { padding-top: 0; }
 dialog .dlg-head { position: sticky; top: 0; z-index: 2; background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 8px; border-bottom: 1px solid var(--line); }
@@ -165,11 +161,6 @@ dialog .dlg-head h2 { margin: 0; }
 dialog { max-height: 90vh; overflow: auto; }
 dialog .dlg-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 dialog .dlg-title h2 { margin: 0; }
-#list-dialog .ls-head { display: flex; flex-direction: column; gap: 6px; }
-#list-dialog .ls-clear { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: 13px; }
-#list-dialog .ls-clear label { display: inline-flex; gap: 4px; }
-#list-dialog .ls-clear-title { color: var(--muted); }
-#list-dialog .ls-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* スマホの幅で詰まらないように */
 .tabs button { white-space: nowrap; }
 @media (max-width: 420px) {
@@ -178,9 +169,6 @@ dialog .dlg-title h2 { margin: 0; }
   .subbar { gap: 6px; padding: 6px 8px; }
   .subbar .range-summary { font-size: 12px; line-height: 1.3; }
 }
-#list-dialog .list-filter { display: flex; flex-wrap: nowrap; gap: 4px; }
-#list-dialog .list-filter select { flex: 1 1 0; min-width: 0; font-size: 13px; }
-#list-dialog .ls-head { gap: 4px; padding-bottom: 6px; }
 /* チェックボックスの文が長くても、チェックの横に並べる */
 dialog label:has(> input[type="checkbox"]) { flex-wrap: nowrap; align-items: flex-start; }
 dialog label > input[type="checkbox"] { flex: none; margin-top: 3px; }
@@ -212,3 +200,29 @@ dialog { overflow-x: hidden; }
 .position #pos-label { white-space: nowrap; font-variant-numeric: tabular-nums; }
 .position input { min-width: 0; }
 .position .lv-btn { padding: 2px 6px; flex: none; }
+
+/* ---- 画面（ダイアログ）の共通の形 ---- */
+dialog.dlg { width: min(560px, 94vw); max-height: 90vh; }
+dialog .dlg-head { flex-direction: column; align-items: stretch; gap: 8px; }
+dialog .dlg-head .hint { margin: 0; }
+.dlg-tabs { display: flex; width: 100%; }
+.dlg-tabs button { flex: 1; padding: 6px 2px; font-size: 13px; white-space: nowrap; }
+.seg button[aria-selected="true"] { background: var(--accent); color: #fff; }
+dialog section { display: flex; flex-direction: column; gap: 10px; }
+dialog fieldset { border: 0; background: var(--bg); border-radius: 12px; padding: 10px 12px 12px; margin: 0; }
+dialog legend { float: left; width: 100%; padding: 0; margin: 0 0 4px; font-size: 14px; font-weight: 700; color: var(--text); }
+dialog legend + * { clear: both; }
+dialog .row { flex-wrap: wrap; }
+.btn { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.btn.danger { border-color: #c0392b; color: #c0392b; }
+.btn.small { padding: 3px 10px; font-size: 12px; }
+.tab-head { display: flex; flex-direction: column; gap: 4px; }
+.tab-head .list-filter { display: flex; gap: 4px; }
+.tab-head .list-filter select { flex: 1 1 0; min-width: 0; font-size: 13px; }
+.tab-head .ls-clear { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: 13px; }
+.tab-head .ls-clear label { display: inline-flex; gap: 4px; }
+.tab-head .ls-clear-title { color: var(--muted); }
+.tab-head .ls-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+/* ボタンの角はアプリ全体で丸くそろえる */
+.icon, .ex-btn, dialog .primary, dialog .danger { border-radius: 999px; }
