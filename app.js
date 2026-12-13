@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v44"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v45"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -338,7 +338,7 @@ function reveal() {
     if (typed) tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, [typed]) : judgeWord(it.w.word, [typed]);
   }
   tstate.open = true; renderCard();
-  if (it && settings.testSpeak) playTest(it, askEn() && !dictating() ? "ja" : "en");
+  if (it && started && settings.testSpeak) playTest(it, askEn() && !dictating() ? "ja" : "en"); // 音は「▶ スタート」のあとだけ
 }
 function judge(ok) {
   const it = player.current; if (!it) return;
@@ -413,7 +413,7 @@ function listen(retry = false, autoSec = 0) {
       tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts) : judgeWord(it.w.word, alts);
       tstate.open = true;
       // 認識が終わりきってから、お手本を流す（すぐ鳴らすと次の認識に響くことがある）
-      if (settings.testSpeak) voiceDone.then(() => setTimeout(() => { if (player.current === it && !rec) playTest(it, "en"); }, 400));
+      if (started && settings.testSpeak) voiceDone.then(() => setTimeout(() => { if (player.current === it && !rec) playTest(it, "en"); }, 400));
     }
     renderCard();
   };
@@ -580,7 +580,7 @@ $("en-rate").oninput = e => { settings.enRate = +e.target.value; saveSettings();
 $("en-rate").onchange = () => player.settingsChanged();
 $("read-mode").onclick = e => { const v = e.target.dataset?.v; if (v && v !== settings.readMode) { settings.readMode = v; saveSettings(); renderControls(); player.settingsChanged(); } };
 for (const b of document.querySelectorAll(".tabs button")) {
-  b.onclick = () => { if (ui.mode === b.dataset.mode) return; player.stop(); ui.mode = b.dataset.mode; saveUi(); renderControls(); reload(); };
+  b.onclick = () => { if (ui.mode === b.dataset.mode) return; player.stop(); started = false; cancelAuto(); ui.mode = b.dataset.mode; saveUi(); renderControls(); reload(); };
 }
 $("card").addEventListener("click", e => {
   if (e.target.closest("[data-open-data]")) { openData(); return; }
@@ -1025,7 +1025,6 @@ $("test-dir").onclick = e => {
   stopListening(true); player.pause();
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   renderControls(); renderCard();
-  if (settings.testSpeak) speakPrompt();
 };
 // ディクテーションの入力欄（Enter で答え合わせ。Shift+Enter で改行）
 $("card").addEventListener("input", e => { if (e.target.id === "dict-input") tstate.typed = e.target.value; });
