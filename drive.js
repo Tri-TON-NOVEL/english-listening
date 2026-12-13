@@ -160,7 +160,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
       cur.files.push([n, cur.size, f.size]); cur.size += f.size; cur.blobs.push(f);
     }
   }
-  for (const p of packs) { p.sig = await hash(p.name + "|" + p.files.map(f => f[0] + ":" + f[2]).join("|")); p.blob = new Blob(p.blobs); delete p.blobs; }
+  for (const p of packs) { p.sig = await hash(p.name + "|" + p.files.map(f => f[0] + ":" + f[2]).join("|")); p.src = p.blobs; delete p.blobs; }
 
   // 前回までに送り終えたパック（途中で止まった回の分も含む）は送らない
   const existing = await retry(() => listFiles(token), msg => progress(msg));
@@ -171,10 +171,23 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   let sent = 0, n = 0;
   for (const p of todo) {
     n++;
-    const label = `音声をアップロード中 ${n}/${todo.length}（レベル${p.level} ${p.kind === "en" ? "英語" : "日本語"}）`;
-    p.id = await retry(
-      () => uploadBlob(token, p.name, p.blob, k => progress(`${label}  ${mb(sent + k)} / ${mb(total)}`, (sent + k) / total), p.sig),
-      msg => progress(msg));
+    const where = `${n}/${todo.length}（レベル${p.level} ${p.kind === "en" ? "英語" : "日本語"}、${p.name}）`;
+    const label = `音声をアップロード中 ${where}`;
+    // 送る前にファイルを読んでおく（読めないファイルがあれば、どれかを示して止める）
+    const parts = [];
+    for (const f of p.src) {
+      try { parts.push(await f.arrayBuffer()); }
+      catch (e) {
+        throw new Error(`ファイルを読めません：${f.webkitRelativePath || f.name}（${e.name}）。フォルダを選んだあとにファイルが変わったか、ドライブに問題があります。フォルダを選び直してください。`);
+      }
+    }
+    const blob = new Blob(parts);
+    if (blob.size !== p.size) throw new Error(`ファイルの大きさが変わっています（${p.name}）。フォルダを選び直してください。`);
+    try {
+      p.id = await retry(
+        () => uploadBlob(token, p.name, blob, k => progress(`${label}  ${mb(sent + k)} / ${mb(total)}`, (sent + k) / total), p.sig),
+        msg => progress(`${msg}（${where}）`));
+    } catch (e) { e.message += `（${where}、${mb(blob.size)}）`; throw e; }
     sent += p.size;
   }
   progress("単語データをアップロード中…", 1);
@@ -186,7 +199,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
     version: 1, built: data.built, uploaded: new Date().toISOString(),
     words: data.words.length, sentences: data.sentences.length,
     data: { id: dataId, size: dataBlob.size, gzip: !!zipped },
-    packs: packs.map(({ blob, ...p }) => p)
+    packs: packs.map(({ src, ...p }) => p)
   };
   const manifestId = await retry(() => uploadBlob(token, MANIFEST, new Blob([JSON.stringify(manifest)], { type: "application/json" })), msg => progress(msg));
 
@@ -262,7 +275,7 @@ export async function clearDevice() {
 
 // ================= 接続テスト =================
 // 認証 → 一覧 → 小さなファイルを送る → 読み出す → 消す を順に試し、どこで止まるかを1行ずつ返す
-export async function diagnose(clientId, log) {
+export async function diagnose(clientId, log, files = []) {
   const step = async (label, fn) => {
     try { const r = await fn(); log(`OK  ${label}${r ? "：" + r : ""}`); return true; }
     catch (e) { log(`NG  ${label}：${e.name === "TypeError" ? "通信できない（" + e.message + "）" : e.message}`); return false; }
@@ -284,5 +297,26 @@ export async function diagnose(clientId, log) {
     return "一致";
   });
   await step("送ったファイルを消す", async () => { await api(API + "/" + id, token, { method: "DELETE" }); });
+
+  // 実際の音声と同じくらいの大きさ（4MB）を送れるか
+  let bigId = null;
+  const big = new Uint8Array(4 * 1048576); for (let i = 0; i < big.length; i += 4096) big[i] = i & 255;
+  const t0 = performance.now();
+  if (await step("4MB のファイルを送る", async () => {
+    bigId = await uploadBlob(token, PREFIX + "test4mb.bin", new Blob([big]), null);
+    return `${((performance.now() - t0) / 1000).toFixed(1)} 秒`;
+  })) await step("4MB のファイルを消す", async () => { await api(API + "/" + bigId, token, { method: "DELETE" }); });
+
+  // 選んだフォルダのファイルを読めるか（Chrome は、選んだあとに変わったファイルを読ませない）
+  if (files.length) {
+    const ng = [];
+    const t1 = performance.now();
+    for (const f of files) {
+      try { await f.slice(0, 1).arrayBuffer(); }
+      catch (e) { if (ng.length < 5) ng.push(`${f.webkitRelativePath || f.name}（${e.name}）`); else ng.push(""); }
+    }
+    log(ng.length ? `NG  選んだファイルの読み取り：${ng.length} 件読めません。例: ${ng.filter(Boolean).join(" / ")}`
+      : `OK  選んだファイルの読み取り：${files.length} 件すべて読めました（${((performance.now() - t1) / 1000).toFixed(1)} 秒）`);
+  } else log("--  選んだファイルの読み取り：フォルダを選んでいないので省略");
   log("テスト終了");
 }

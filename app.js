@@ -345,7 +345,7 @@ $("d-test").onclick = async () => {
     const last = localStorage.getItem("uew-last-error");
     if (last) { const e = JSON.parse(last); log(`前回のエラー（${e.at}）: ${e.name} ${e.status} ${e.message}`); }
     log(`選んだファイル: dist ${$("d-dist").files.length} 件 / Sounds ${$("d-sounds").files.length} 件`);
-    await diagnose(clientId, log);
+    await diagnose(clientId, log, [...$("d-dist").files, ...$("d-sounds").files]);
   } catch (e) { log("NG  予期しないエラー：" + e.name + " " + e.message); }
   finally { busy = false; $("d-test").disabled = false; $("d-copy").hidden = false; }
 };
