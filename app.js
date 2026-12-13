@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v42"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v43"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -623,28 +623,28 @@ let exPasting = null;   // 答えの貼り付け欄を開いている例文 ID
 let exDraft = "";       // 貼り付け欄の中身（画面を描き直しても消えないように）
 let exPlaying = null;   // 読み上げ中の例文 ID
 function explainBlock(s) {
-  const ex = getExplain(s.id);
+  const ex = getExplain(s.id); // 何度でも ChatGPT に聞き直せる（貼り付けて保存すると、新しい答えで上書き）
   if (exBusy === s.id) return `<div class="explain"><p class="hint">AI に文の構造を問い合わせています…（10〜30秒）</p></div>`;
   const paste = exPasting === s.id ? `
     <div class="ex-paste">
-      <p class="hint">ChatGPT に問い合わせ文を送りました（送られていなければ、コピーしてあるので貼り付けて送ってください）。答えをコピーして、ここに貼り付けて「保存」を押してください。</p>
+      <p class="hint">ChatGPT に問い合わせ文を送りました（送られていなければ、コピーしてあるので貼り付けて送ってください）。答えをコピーして、ここに貼り付けて「保存」を押してください。${getExplain(s.id) ? "保存すると、今の解説は新しい答えに置き換わります。" : ""}</p>
       <textarea id="ex-draft" rows="8" placeholder="ChatGPT の答えをここに貼り付け">${esc(exDraft)}</textarea>
       <div class="ex-tools"><button type="button" class="ex-btn" data-ex-clip>📋 コピーした答えを貼り付け</button>
       <button type="button" class="ex-btn" data-ex-save>保存</button><button type="button" class="ex-btn sub" data-ex-cancel>やめる</button>
       <button type="button" class="ex-btn sub" data-ex-copy>問い合わせ文をもう一度コピー</button></div>
     </div>` : "";
-  const ask = `<button type="button" class="ex-btn" data-ex-web>💬 ChatGPT に聞く（無料）</button>${hasOpenAI() ? `<button type="button" class="ex-btn sub" data-ex-make>⚡ API で自動作成</button>` : ""}`;
+  const ask = `<button type="button" class="ex-btn" data-ex-web>💬 ChatGPT に${ex ? "もう一度" : ""}聞く（無料）</button>${hasOpenAI() ? `<button type="button" class="ex-btn sub" data-ex-make>⚡ API で自動作成</button>` : ""}`;
   if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">文の構造の解説</span></div>${paste}</div>`;
   // 日本語を隠しているときは、解説（訳を含む）も隠す
-  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button></div>`;
+  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><div class="ex-tools"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button>${ask}</div>${paste}</div>`;
   const body = esc(ex.display).replace(/【([^】]+)】/g, "<b>【$1】</b>").replace(/\n/g, "<br>");
   return `<div class="explain">
     <h3>文の構造（解説）</h3>
     <div class="ex-body">${body}</div>
     <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play>${exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く"}</button>
-    <button type="button" class="ex-btn sub" data-ex-redo>作り直す</button>
+    ${ask}
     <span class="hint">${esc(ex.model || "")}・${new Date(ex.at).toLocaleDateString("ja-JP")}</span></div>
-    ${exPasting === s.id ? `<div class="ex-tools">${ask}</div>` : ""}${paste}
+    ${paste}
   </div>`;
 }
 const saveExplain = (s, ex) => putExplain(s.id, { ...ex, lv: Math.ceil(s.from / 1000) });
@@ -711,7 +711,6 @@ $("card").addEventListener("click", async e => {
   if (e.target.closest("[data-ex-show]")) { revealed = true; renderCard(); }
   else if (e.target.closest("[data-ex-web]")) askWeb(s);
   else if (e.target.closest("[data-ex-make]")) makeExplain(s);
-  else if (e.target.closest("[data-ex-redo]")) { exDraft = ""; exPasting = s.id; renderCard(); }
   else if (e.target.closest("[data-ex-cancel]")) { exPasting = null; renderCard(); }
   else if (e.target.closest("[data-ex-copy]")) $("status").textContent = await copyPrompt(s) ? "問い合わせ文をコピーしました。" : "コピーできませんでした。";
   else if (e.target.closest("[data-ex-clip]")) {
