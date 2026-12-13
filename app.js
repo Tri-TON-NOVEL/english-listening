@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v46"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v47"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -165,7 +165,7 @@ function checkButton(item) {
   const k = keyOf(item), r = getRec(k);
   const rec = r && (r.c || r.x) ? `<span class="rec" title="最後にテスト: ${lastTest(r)}">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
   const n = plays(k);
-  return `<span class="rec" title="${r?.pt && n ? "最後に聞いた: " + when(r.pt) : ""}">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button>${testing() ? "" : `<button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`}`; // テストでは下のボタンの並びにある
+  return `<span class="rec" title="${r?.pt && n ? "最後に聞いた: " + when(r.pt) : ""}">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button>`; // 「覚えた」は下のボタンの並びにある（学習・テスト共通）
 }
 
 // テストの問題カード
@@ -220,15 +220,18 @@ function renderTestControls() {
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
-  $("t-replay").textContent = started ? "▶ 再生" : "▶ スタート"; $("t-replay").classList.toggle("primary", !started);
-  $("t-pause").textContent = paused ? "▶ 再開" : "⏸ 一時停止"; $("t-pause").setAttribute("aria-pressed", String(paused));
-  { const it = player.current, on = !!it && isKnown(keyOf(it)); $("t-known").setAttribute("aria-pressed", String(on)); $("t-known").classList.toggle("on", on); $("t-known").textContent = on ? "✓ 覚えた（済）" : "✓ 覚えた"; }
+  $("t-replay").setAttribute("aria-label", started ? "もう一度再生" : "スタート"); $("t-replay").title = started ? "もう一度再生" : "スタート";
+  $("t-pause").textContent = paused ? "⏯" : "⏸"; $("t-pause").classList.toggle("on", paused); $("t-pause").setAttribute("aria-label", paused ? "再開" : "一時停止"); $("t-pause").title = paused ? "再開" : "一時停止";
   $("t-right").disabled = $("t-wrong").disabled = !tstate.open; // 答え（または判定）を見る前は押せない（押し間違いで記録しないように）
   $("t-undo").hidden = !lastJudge;
   $("t-reveal").disabled = tstate.open;
   $("t-reveal").textContent = dictating() ? "答え合わせ" : "答えを見る";
 }
 
+function renderKnownBtn() {
+  const it = player.current, on = !!it && isKnown(keyOf(it));
+  $("t-known").disabled = !it; $("t-known").setAttribute("aria-pressed", String(on)); $("t-known").classList.toggle("on", on); $("t-known").textContent = on ? "✓ 覚えた（済）" : "✓ 覚えた";
+}
 function renderCard() {
   const item = player.current;
   const card = $("card");
@@ -244,7 +247,7 @@ function renderCard() {
   card.querySelector(".meta")?.insertAdjacentHTML("afterend", errBlock(item));
   if (focused && $(focused)) { const el = $(focused); el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); }
   renderPosition();
-  renderTestControls();
+  renderTestControls(); renderKnownBtn();
   updateMediaSession(item);
 }
 
@@ -316,7 +319,7 @@ const autoShadow = () => testing() && shadowing() && !settings.shadowButton && !
 let autoToken = 0, autoTimer = null;
 // 一時停止：音声はその場で止める。自動のシャドーイングは区切り（音声が流れ終わった後・判定の後）で止まり、「再開」で続きから
 let paused = false, resumeFn = null;
-const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); $("status").textContent = "⏸ 一時停止中。「▶ 再開」で続けます。"; return true; } return false; };
+const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); $("status").textContent = "⏸ 一時停止中。⏯ で続けます。"; return true; } return false; };
 const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; stopVoiceAudio(); };
 const playTest = (it, lang) => {
   const p = player.playOnce(it, lang);
@@ -499,7 +502,7 @@ async function startWithMic(r) {
 
 document.addEventListener("pointerdown", () => { userActed = true; }, { capture: true, once: true });
 $("t-replay").onclick = () => {
-  cancelAuto(); stopListening(true); paused = false; resumeFn = null; $("status").textContent = ""; started = true;
+  cancelAuto(); stopListening(true); paused = false; resumeFn = null; $("status").textContent = ""; started = true; renderTestControls();
   if (autoShadow() && tstate.auto) { Object.assign(tstate, { open: false, result: null, auto: false, interim: "" }); renderCard(); } // 自動の判定のあとなら、もう一度言い直す
   speakPrompt();
 };
@@ -512,15 +515,15 @@ $("t-pause").onclick = () => {
   paused = true;
   if (!autoShadow() || !rec) { if (!player.once.paused && !autoShadow()) player.once.pause(); window.speechSynthesis?.pause(); } // 音声はその場で止める（自動のシャドーイングは流れ終わるまで待つ）
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; const it = player.current; holdOr(() => { if (player.current === it && tstate.result) judge(tstate.result.ok); }); }
-  else $("status").textContent = autoShadow() && (rec || !player.once.paused) ? "⏸ 区切りのいいところで止めます…" : "⏸ 一時停止中。「▶ 再開」で続けます。";
-  renderTestControls();
+  else $("status").textContent = autoShadow() && (rec || !player.once.paused) ? "⏸ 区切りのいいところで止めます…" : "⏸ 一時停止中。⏯ で続けます。";
+  renderTestControls(); renderKnownBtn();
 };
 // 停止：流れている音・録音・自動で次へ進む流れを、すべて止める
 $("t-stop").onclick = () => {
   paused = false; resumeFn = null; started = false;
   cancelAuto(); stopListening(true); player.pause(); window.speechSynthesis?.cancel();
   tstate.listening = false; tstate.autoUntil = 0; renderCard();
-  $("status").textContent = autoShadow() ? "止めました。「▶ スタート」でこの問題から始めます。" : "止めました。";
+  $("status").textContent = autoShadow() ? "止めました。▶ でこの問題から始めます。" : "止めました。";
 };
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
 $("t-reveal").onclick = reveal;
@@ -557,6 +560,7 @@ player.addEventListener("status", e => { $("status").textContent = e.detail; });
 player.addEventListener("error", e => { $("status").textContent = e.detail; });
 
 $("play").onclick = () => player.toggle();
+$("stop").onclick = () => { player.stop(); renderControls(); };
 $("prev").onclick = () => player.go(-1);
 $("next").onclick = () => player.go(1);
 $("pos-slider").oninput = e => player.jump(+e.target.value);

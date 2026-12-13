@@ -66,16 +66,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* 操作 */
 .controls { background: var(--surface); border-top: 1px solid var(--line); padding: 10px 12px calc(10px + env(safe-area-inset-bottom)); }
-.quick { display: flex; gap: 12px; align-items: center; justify-content: center; flex-wrap: wrap; }
 .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
 .seg button { border: 0; background: none; padding: 4px 12px; font-size: 14px; }
 .seg button[aria-checked="true"] { background: var(--accent); color: #fff; }
 .speed { display: flex; align-items: center; gap: 6px; font-size: 14px; }
 .speed input { width: 130px; accent-color: var(--accent); }
 .speed output { min-width: 2.6em; text-align: right; font-variant-numeric: tabular-nums; }
-.transport { display: flex; justify-content: center; align-items: center; gap: 28px; margin-top: 8px; }
-.transport button { border: 0; background: none; font-size: 26px; width: 52px; height: 52px; border-radius: 50%; }
-.transport .play { background: var(--accent); color: #fff; width: 64px; height: 64px; font-size: 28px; }
 .status { text-align: center; font-size: 12px; color: var(--muted); min-height: 1.2em; }
 
 /* ダイアログ */
@@ -111,17 +107,6 @@ body[data-study="learn"] .test-only, body[data-study="test"] .learn-only { displ
 .card .meta .check { margin-left: auto; border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0 12px; font-size: 13px; color: var(--muted); }
 .card .meta .check[aria-pressed="true"] { background: #2e9d5b; border-color: #2e9d5b; color: #fff; }
 .card .meta .rec { color: var(--muted); }
-.test-controls { display: flex; flex-direction: column; gap: 8px; align-items: center; }
-.t-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
-.t-row button { border: 1px solid var(--line); background: var(--surface); border-radius: 10px; padding: 8px 12px; font-size: 15px; }
-.t-row .primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-.t-row .mic[aria-pressed="true"] { background: #c0392b; border-color: #c0392b; color: #fff; }
-.t-row .judge { min-width: 7.5em; font-size: 17px; font-weight: 700; padding: 10px 14px; }
-.t-row .right { color: #2e9d5b; border-color: #2e9d5b; }
-.t-row .wrong { color: #c0392b; border-color: #c0392b; }
-.t-row .right.suggest { background: #2e9d5b; color: #fff; }
-.t-row .wrong.suggest { background: #c0392b; color: #fff; }
-.t-row .nav { border: 0; background: none; font-size: 22px; padding: 4px 8px; }
 .card .answer { margin-top: 14px; padding-top: 10px; border-top: 1px dashed var(--line); }
 .card .answer.closed { color: var(--muted); text-align: center; font-size: 28px; cursor: pointer; border: 1px dashed var(--line); border-radius: 10px; padding: 18px; }
 .card .ja.prompt { font-size: 22px; color: var(--text); }
@@ -163,7 +148,6 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 .stats .chip { font-family: Georgia, serif; font-size: 14px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); }
 #stats-dialog { max-height: 90vh; }
 .card .extra { color: #b9770e; text-decoration: line-through; }
-#t-known.on { background: var(--accent); color: #fff; border-color: var(--accent); }
 .list-filter { display: flex; flex-wrap: wrap; gap: 6px; }
 .statelist .ls-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
 .statelist .ls-known { grid-row: span 2; font-size: 12px; white-space: nowrap; }
@@ -204,3 +188,27 @@ dialog label > input[type="checkbox"] { flex: none; margin-top: 3px; }
 #s-mic { max-width: 100%; min-width: 0; flex: 1 1 0; width: 0; text-overflow: ellipsis; }
 dialog form, dialog fieldset { min-width: 0; }
 dialog { overflow-x: hidden; }
+/* 下の操作部分（学習・テスト共通の並び） */
+[hidden] { display: none !important; }
+.opts { display: flex; gap: 8px; align-items: center; justify-content: center; flex-wrap: wrap; }
+.opts .speed input { width: 100px; }
+.chip { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 6px 14px; font-size: 14px; }
+.chip.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chip.primary:disabled { opacity: .45; }
+.chip.mic[aria-pressed="true"] { background: #c0392b; border-color: #c0392b; color: #fff; }
+.chip.known-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.judge-row { display: flex; gap: 10px; justify-content: center; margin-top: 8px; }
+.judge { flex: 1; max-width: 11em; border: 1px solid; background: var(--surface); border-radius: 12px; font-size: 17px; font-weight: 700; padding: 10px 12px; }
+.judge:disabled { opacity: .35; }
+.judge.right { color: #2e9d5b; border-color: #2e9d5b; }
+.judge.wrong { color: #c0392b; border-color: #c0392b; }
+.judge.right.suggest { background: #2e9d5b; color: #fff; }
+.judge.wrong.suggest { background: #c0392b; color: #fff; }
+.transport { display: flex; justify-content: center; align-items: center; gap: 18px; margin-top: 8px; }
+.transport button { border: 0; background: none; color: var(--text); font-size: 24px; width: 48px; height: 48px; border-radius: 50%; }
+.transport .play { background: var(--accent); color: #fff; width: 64px; height: 64px; font-size: 28px; }
+.transport #t-pause.on { background: var(--accent-soft); }
+.position { gap: 6px; padding: 0 10px; }
+.position #pos-label { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.position input { min-width: 0; }
+.position .lv-btn { padding: 2px 6px; flex: none; }
