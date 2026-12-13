@@ -4,14 +4,14 @@
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged } from "./progress.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v15"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v16"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -151,7 +151,8 @@ function renderWord(w) {
 function checkButton(item) {
   const k = keyOf(item), r = getRec(k);
   const rec = r && (r.c || r.x) ? `<span class="rec">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
-  return `${rec}<button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
+  const n = plays(k);
+  return `<span class="rec">聞いた ${n}回</span>${rec}<button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
 }
 
 // テストの問題カード
@@ -274,12 +275,13 @@ player.addEventListener("card", () => {
 
 // ---- テストの操作 ----
 let userActed = false; // 画面を触る前は音を出さない（ブラウザが許さないため）
-const speakPrompt = () => { const it = player.current; if (it) player.playOnce(it, askEn() ? "en" : "ja"); };
+const playTest = (it, lang) => { if (lang === "en") addPlay(keyOf(it)); player.playOnce(it, lang); };
+const speakPrompt = () => { const it = player.current; if (it) playTest(it, askEn() ? "en" : "ja"); };
 function reveal() {
   if (tstate.open) return;
   tstate.open = true; renderCard();
   const it = player.current;
-  if (it && settings.testSpeak) player.playOnce(it, askEn() ? "ja" : "en");
+  if (it && settings.testSpeak) playTest(it, askEn() ? "ja" : "en");
 }
 function judge(ok) {
   const it = player.current; if (!it) return;
@@ -327,7 +329,7 @@ function listen() {
     if (alts.length) {
       tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts) : judgeWord(it.w.word, alts);
       tstate.open = true;
-      if (settings.testSpeak) player.playOnce(it, "en");
+      if (settings.testSpeak) playTest(it, "en");
     }
     renderCard();
   };
@@ -358,6 +360,7 @@ player.addEventListener("state", () => {
 });
 player.addEventListener("step", e => {
   step = e.detail;
+  if (step && step === (settings.readMode === "ja" ? "ja" : "en") && player.current) addPlay(keyOf(player.current));
   if (step === "ja" && settings.jaDisplay === "tap") revealed = true; // 日本語を読み上げたら表示する
   renderCard();
   $("status").textContent = step === "en" ? "英語" : step === "ja" ? "日本語" : "";
@@ -411,7 +414,7 @@ $("card").addEventListener("touchend", e => {
 // Google の許可は画面を開くたびに1回必要（「同期する」を押す）。許可のあとは、記録が変わるたびに自動で同期する
 let syncing = false, syncAgain = false, syncTimer = null, lastSync = null, syncErr = "";
 // 前回の同期のあとに変えた記録があるか（画面を閉じても分かるよう、同期した時刻を残す）
-let unsent = Object.values(allProgress()).some(r => (r.u || 0) > +(localStorage.getItem("uew-progress-synced") || 0));
+let unsent = Object.values(allProgress()).some(r => Math.max(r.u || 0, r.pt || 0, r.pe || 0) > +(localStorage.getItem("uew-progress-synced") || 0));
 const clientIdNow = () => localStorage.getItem(CLIENT_KEY) || "";
 function renderSync() {
   const b = $("sync"), ok = hasToken(clientIdNow());
@@ -441,7 +444,15 @@ async function syncNow(interactive) {
     if (syncAgain) { syncAgain = false; syncNow(false); }
   }
 }
-onProgressChange(() => { unsent = true; renderSync(); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 3000); });
+let syncDue = 0;
+onProgressChange(kind => {
+  unsent = true; renderSync();
+  if (kind === "play") renderCard(); // 聞いた回数の表示を更新
+  const due = Date.now() + (kind === "play" ? 60000 : 3000); // 聞いた回数は1分ごとにまとめて送る
+  if (syncTimer && syncDue <= due) return;
+  clearTimeout(syncTimer); syncDue = due;
+  syncTimer = setTimeout(() => { syncTimer = null; syncNow(false); }, due - Date.now());
+});
 document.addEventListener("visibilitychange", () => {
   // 閉じる・切り替えるときは送り、戻ってきたときはほかの端末の記録を読む
   if (document.visibilityState === "hidden" ? unsent : true) syncNow(false);
@@ -606,3 +617,8 @@ function setupFilters() {
   setupFilters();
   reload();
 })();
+$("s-reset-plays").onclick = () => {
+  if (!confirm("すべての単語・例文の「聞いた回数」を 0 に戻します。同期すると、ほかの端末の回数も 0 になります。覚えたチェックとテストの記録は残ります。よろしいですか？")) return;
+  resetPlays(); renderCard();
+  $("status").textContent = "聞いた回数をリセットしました。";
+};

@@ -7,7 +7,7 @@ const KEY = "uew-progress-v1";
 let P = {};
 try { P = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
 const listeners = new Set();
-const save = () => { localStorage.setItem(KEY, JSON.stringify(P)); for (const f of listeners) f(); };
+const save = (kind = "edit") => { localStorage.setItem(KEY, JSON.stringify(P)); for (const f of listeners) f(kind); };
 export const onProgressChange = f => listeners.add(f);
 
 export const keyOf = item => item.kind === "sentence" ? "s" + item.s.id : "w" + item.w.no;
@@ -41,10 +41,23 @@ export function matchKnown(k, filter) {
 }
 
 // ---- 同期 ----
-// 2つの記録をまとめる：項目ごとに、最後に変えた時刻（u）が新しい方を残す
-export function mergeProgress(a, b) {
-  const out = { ...a };
-  for (const [k, r] of Object.entries(b || {})) if (!out[k] || (r.u || 0) > (out[k].u || 0)) out[k] = r;
+// 聞いた回数（p）だけは、端末ごとに大きい方を残す（リセットの時刻より前のものは捨てる）
+export function mergeProgress(a = {}, b = {}) {
+  const E = Math.max(a._?.pe || 0, b._?.pe || 0);
+  const out = { _: { ...a._, ...b._, pe: E } };
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (k === "_") continue;
+    const ra = a[k], rb = b[k];
+    const base = rb && (!ra || (rb.u || 0) > (ra.u || 0)) ? rb : ra;
+    const r = { ...base }; delete r.p; delete r.pe; delete r.pt;
+    const pe = Math.max(ra?.pe || 0, rb?.pe || 0);
+    if (pe >= E) {
+      const p = {};
+      for (const x of [ra, rb]) if (x?.p && (x.pe || 0) === pe) for (const [d, n] of Object.entries(x.p)) p[d] = Math.max(p[d] || 0, n);
+      if (Object.keys(p).length) { r.p = p; r.pe = pe; r.pt = Math.max(ra?.pt || 0, rb?.pt || 0); }
+    }
+    if (Object.keys(r).length) out[k] = r;
+  }
   return out;
 }
 export const allProgress = () => P;
@@ -55,4 +68,27 @@ export function applyMerged(merged) {
   const changed = JSON.stringify(next) !== JSON.stringify(P);
   if (changed) { P = next; localStorage.setItem(KEY, JSON.stringify(P)); }
   return changed;
+}
+
+// ---- 聞いた回数 ----
+// 端末ごとに数えて（p: { 端末ID: 回数 }）、同期では端末ごとに大きい方を残す（2台で同時に聞いても数が消えない）。
+// リセットは「リセットした時刻」（P._.pe）を全端末に配り、それより前の回数は数えない
+const DEV = localStorage.getItem("uew-device-id") || (() => { const id = Math.random().toString(36).slice(2, 10); localStorage.setItem("uew-device-id", id); return id; })();
+const epoch = () => P._?.pe || 0;
+export function addPlay(k) {
+  const r = P[k] ||= {};
+  if ((r.pe || 0) !== epoch()) { r.p = {}; r.pe = epoch(); }
+  (r.p ||= {})[DEV] = (r.p[DEV] || 0) + 1;
+  r.pt = Date.now();
+  save("play");
+}
+export function plays(k) {
+  const r = P[k];
+  if (!r?.p || (r.pe || 0) !== epoch()) return 0;
+  return Object.values(r.p).reduce((a, b) => a + b, 0);
+}
+export function resetPlays() {
+  P._ = { ...P._, pe: Date.now() };
+  for (const [k, r] of Object.entries(P)) if (k !== "_") { delete r.p; delete r.pe; }
+  save("reset");
 }
