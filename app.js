@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v20"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v21"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -256,6 +256,7 @@ function renderControls() {
   document.body.dataset.mode = ui.mode;
   document.body.dataset.study = ui.study;
   for (const b of $("study").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === ui.study));
+  for (const b of $("test-dir").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === settings.testDir));
 }
 
 // ---- ロック画面・イヤホンの操作 ----
@@ -668,7 +669,7 @@ function syncSettingsForm() {
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
-  $("s-test-dir").value = settings.testDir; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
+$("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
 }
 $("open-settings").onclick = () => { syncSettingsForm(); $("settings-dialog").showModal(); };
 const num = (v, lo, hi, d) => { const x = parseFloat(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
@@ -680,7 +681,7 @@ $("settings-dialog").addEventListener("input", () => {
   settings.continuous = $("s-continuous").checked; settings.loop = $("s-loop").checked;
   settings.sentenceTake = +$("s-take").value; settings.wordJaScope = $("s-ja-scope").value;
   settings.jaDisplay = $("s-ja-display").value; settings.bold = $("s-bold").checked;
-  settings.testDir = $("s-test-dir").value; settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked;
+settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked;
   saveSettings();
   $("s-en-rate-out").textContent = settings.enRate.toFixed(1) + "×";
   $("s-ja-rate-out").textContent = settings.jaRate.toFixed(1) + "×";
@@ -688,7 +689,7 @@ $("settings-dialog").addEventListener("input", () => {
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (!["s-ja-display", "s-bold", "s-test-dir", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
@@ -821,4 +822,14 @@ $("s-ja-voice-test").onclick = () => {
   const s = window.speechSynthesis; if (!s) return;
   s.cancel(); const u = new SpeechSynthesisUtterance("主語は I、動詞は have です。"); const v = pickVoice("ja");
   u.lang = "ja-JP"; if (v) u.voice = v; u.rate = settings.jaRate; s.speak(u);
+};
+// 出題のしかた（画面上部。テストのときだけ出る）
+$("test-dir").onclick = e => {
+  const v = e.target.dataset?.v;
+  if (!v || v === settings.testDir) return;
+  settings.testDir = v; saveSettings();
+  stopListening(true); player.pause();
+  tstate = { open: false, hint: false, listening: false, result: null, interim: "" };
+  renderControls(); renderCard();
+  if (settings.testSpeak) speakPrompt();
 };

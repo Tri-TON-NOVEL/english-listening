@@ -28,6 +28,11 @@
   <span class="range-summary" id="range-summary"></span>
   <button class="icon sync" id="sync" title="覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します">同期する</button>
 </section>
+<section class="test-only testbar">
+  <div class="seg" id="test-dir" role="radiogroup" aria-label="出題のしかた">
+    <button data-v="en-ja">英→意味</button><button data-v="ja-en">日→英</button><button data-v="shadow">シャドーイング</button>
+  </div>
+</section>
 
 <main id="card" class="card" aria-live="polite"></main>
 
@@ -137,13 +142,6 @@
     </fieldset>
     <fieldset>
       <legend>テスト</legend>
-      <label>出題のしかた
-        <select id="s-test-dir">
-          <option value="en-ja">英語を見て・聞いて、意味を答える</option>
-          <option value="ja-en">日本語を見て・聞いて、英語を答える（音声入力で判定できます）</option>
-          <option value="shadow">英語を聞いて、まねして言う（シャドーイング。音声入力で判定）</option>
-        </select>
-      </label>
       <label><input type="checkbox" id="s-test-speak"> 問題と答えを読み上げる</label>
       <label><input type="checkbox" id="s-test-autocheck"> 正解なら「覚えた」を付け、不正解なら外す</label>
     </fieldset>
