@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v24"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v25"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -692,7 +692,7 @@ function syncSettingsForm() {
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
 $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
 }
-$("open-settings").onclick = () => { syncSettingsForm(); $("settings-dialog").showModal(); };
+$("open-settings").onclick = () => { syncSettingsForm(); $("s-version").textContent = APP_VERSION; $("settings-dialog").showModal(); };
 const num = (v, lo, hi, d) => { const x = parseFloat(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 $("settings-dialog").addEventListener("input", () => {
   settings.enRate = +$("s-en-rate").value; settings.jaRate = +$("s-ja-rate").value;
