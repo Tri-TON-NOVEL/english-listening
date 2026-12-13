@@ -117,7 +117,7 @@
 <dialog id="stats-dialog">
   <form method="dialog">
     <div class="dlg-head"><h2>成績・苦手</h2><button value="ok" class="primary">閉じる</button></div>
-    <p><button type="button" id="open-list" class="ex-btn">📋 状態の一覧（覚えたの取り消し・記録のクリア）</button></p>
+    <p><button type="button" id="open-list" class="ex-btn">📋 状態の一覧（覚えた・記録を消す）</button></p>
     <div id="st-body" class="stats"></div>
   </form>
 </dialog>
@@ -126,27 +126,26 @@
 <dialog id="list-dialog">
   <form method="dialog">
     <div class="ls-head">
-      <div class="ls-title dlg-title"><h2>状態の一覧</h2><button value="ok" class="primary">閉じる</button></div>
+      <div class="dlg-title"><h2>状態の一覧</h2><button value="ok" class="primary">閉じる</button></div>
       <div class="list-filter">
-      <select id="ls-kind"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
-      <select id="ls-filter">
-        <option value="any">記録のあるもの</option><option value="known">覚えた</option><option value="tested">テストしたもの</option>
-        <option value="weak">苦手（× が ○ と同じか多い）</option><option value="wrong">前回 ×</option><option value="played">聞いたもの</option><option value="err">OCR の誤りあり</option>
-      </select>
-      <select id="ls-sort"><option value="new">新しい順</option><option value="no">番号順</option><option value="x">× が多い順</option></select>
-    </div>
-      <p class="hint" id="ls-count"></p>
+        <select id="ls-kind" aria-label="種類"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
+        <select id="ls-filter" aria-label="絞り込み">
+          <option value="any">記録のあるもの</option><option value="known">覚えた</option><option value="tested">テストしたもの</option>
+          <option value="weak">苦手</option><option value="wrong">前回 ×</option><option value="played">聞いたもの</option><option value="err">OCR の誤り</option>
+        </select>
+        <select id="ls-sort" aria-label="並べ方"><option value="new">新しい順</option><option value="no">番号順</option><option value="x">× が多い順</option></select>
+      </div>
+      <div class="ls-clear" role="group" aria-label="消す記録">
+        <span class="ls-clear-title">消す記録:</span>
+        <label><input type="checkbox" id="lc-plays" checked> 聞いた回数</label>
+        <label><input type="checkbox" id="lc-test"> テストの成績</label>
+        <label><input type="checkbox" id="lc-known"> 覚えた</label>
+        <label><input type="checkbox" id="lc-err"> OCR の誤り</label>
+      </div>
+      <div class="ls-actions"><span class="hint" id="ls-count"></span><button type="button" id="lc-all" class="ex-btn sub">一覧のすべてから消す</button></div>
     </div>
     <div id="ls-body" class="stats statelist"></div>
-    <fieldset class="ls-clear">
-      <legend>消す記録</legend>
-      <label><input type="checkbox" id="lc-plays" checked> 聞いた回数</label>
-      <label><input type="checkbox" id="lc-test"> テストの成績（○×・出題のしかた別・聞き取った文）</label>
-      <label><input type="checkbox" id="lc-known"> 覚えた</label>
-      <label><input type="checkbox" id="lc-err"> OCR の誤り</label>
-      <p><button type="button" id="lc-all" class="ex-btn">一覧のすべてから消す</button></p>
-      <p class="hint">チェックした記録だけを 0（なし）にします。各行の「消す」はその項目だけ、「一覧のすべてから消す」は今の絞り込みで出ている全部です。消したことは全端末に同期されます。</p>
-    </fieldset>
+    <p class="hint">「消す」は、上でチェックした記録だけを 0（なし）にします（行の「消す」はその項目だけ、「一覧のすべてから消す」は今の絞り込みで出ている全部）。「テストの成績」は ○×・出題のしかた別・聞き取った文です。消したことは全端末に同期されます。</p>
   </form>
 </dialog>
 
@@ -188,7 +187,7 @@
       <label><input type="checkbox" id="s-test-speak"> 問題と答えを読み上げる</label>
       <label><input type="checkbox" id="s-test-autocheck"> 正解なら「覚えた」を付け、不正解なら外す</label>
       <label><input type="checkbox" id="s-shadow-button"> シャドーイングで「まねして言う」ボタンを使う</label>
-      <label>使わないとき：音声のあと自動で録音する長さ　音声の <input type="number" id="s-shadow-factor" min="1" max="5" step="0.1" inputmode="decimal"> 倍</label>
+      <label>自動で録音する長さ：音声の <input type="number" id="s-shadow-factor" min="1" max="5" step="0.1" inputmode="decimal"> 倍</label>
       <p class="hint">ボタンを使わないときは、英語が流れ終わったら自動で録音を始め、決めた長さが過ぎたら止めて判定します。</p>
     </fieldset>
     <fieldset>

@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v35"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v36"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -197,7 +197,7 @@ function renderTest(item) {
   let heardHtml = esc(r?.heard || "（聞き取れませんでした）");
   if (r?.gotHit && r.heard) { let j = 0; heardHtml = r.heard.split(/\s+/).map(w => { const n = tokens(w).length; const ok = r.gotHit.slice(j, j + n).every(Boolean); j += n; return ok ? esc(w) : `<span class="extra">${esc(w)}</span>`; }).join(" "); }
   const last = (getRec(keyOf(item))?.h || []).filter(h => h[1] === settings.testDir).at(-1);
-  const lastHtml = last && !r && !tstate.listening ? `<p class="hint">前回：${last[3]}%（${new Date(last[0]).toLocaleDateString("ja-JP")}）${shadowing() ? "「" + esc(last[4]) + "」" : ""}</p>` : "";
+  const lastHtml = last && !r && !tstate.listening ? `<p class="hint">前回：${last[3]}%（${when(last[0])}）${shadowing() ? "「" + esc(last[4]) + "」" : ""}</p>` : "";
   const heard = tstate.listening ? `<div class="heard"><span class="listening">● ${tstate.autoUntil ? `録音中（約 ${Math.round((tstate.autoUntil - Date.now()) / 1000)} 秒）` : "聞いています…"}</span> ${esc(tstate.interim)}</div>`
     : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>${how}: ${heardHtml}<br><small>${tstate.auto ? `自動で ${r.ok ? "○" : "×"} を記録して次へ進みます。判定が違うときは、すぐもう一方を押してください。` : `合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。`}</small></div>` : "";
   return `
@@ -557,7 +557,7 @@ const clientIdNow = () => localStorage.getItem(CLIENT_KEY) || "";
 function renderSync() {
   const b = $("sync"), ok = hasToken(clientIdNow());
   b.textContent = syncing ? "同期中…" : syncErr ? "同期エラー" : ok && lastSync
-    ? "同期済み " + lastSync.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : unsent ? "同期する（未送信あり）" : "同期する";
+    ? "同期済み " + lastSync.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : unsent ? "同期（未送信）" : "同期する";
   b.classList.toggle("need", !ok && !syncing);
   b.classList.toggle("err", !!syncErr && !syncing);
   b.title = syncErr || "覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します";
@@ -991,7 +991,7 @@ function statsHtml() {
     const M = byMode[m + "|" + kind]; if (!M) return "";
     return `<tr><td>${MODE_NAME[m]}</td><td>${kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td><td>${M.n && kind === "sentence" ? Math.round(M.s / M.n) + "%" : "-"}</td></tr>`;
   })).filter(Boolean);
-  const levelRows = Object.entries(byLevel).sort((a, b) => a[0] - b[0])
+  const levelRows = Object.entries(byLevel).filter(([, L]) => L.c + L.x || L.known).sort((a, b) => a[0] - b[0])
     .map(([lv, L]) => `<tr><td>レベル${lv}</td><td>${L.c + L.x}</td><td>${pct(L.c, L.x)}</td><td>${L.known}/${L.n}</td></tr>`);
   const catRows = Object.entries(byCat).filter(([, C]) => C.c + C.x >= 3).sort((a, b) => a[1].c / (a[1].c + a[1].x) - b[1].c / (b[1].c + b[1].x)).slice(0, 10)
     .map(([cat, C]) => `<tr><td>${esc(cat)}</td><td>${C.c + C.x}</td><td>${pct(C.c, C.x)}</td></tr>`);
@@ -1073,7 +1073,7 @@ function renderList() {
     return `<div class="ls-row" data-k="${k}">
       <label class="ls-known"><input type="checkbox" data-ls-known ${r.k ? "checked" : ""}> 覚えた</label>
       <button type="button" class="linkish ls-label" data-goto="${k}">${esc(label)}</button>
-      <div class="ls-meta">○${r.c || 0} ×${r.x || 0}${r.r != null ? `（前回 ${r.r ? "○" : "×"}）` : ""} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${r.t ? `<br>最後にテスト: ${lastTest(r)}` : ""}${r.pt && n ? `${r.t ? " ・ " : "<br>"}最後に聞いた: ${when(r.pt)}` : ""}${modes ? `<br>${modes}` : ""}</div>
+      <div class="ls-meta">テスト ○${r.c || 0} ×${r.x || 0} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${r.t ? `<br>最後のテスト: ${lastTest(r)}` : ""}${r.pt && n ? `<br>最後に聞いた: ${when(r.pt)}` : ""}${Object.keys(r.m || {}).length > 1 ? `<br>${modes}` : ""}</div>
       <button type="button" class="ex-btn sub" data-ls-clear>消す</button>
     </div>`;
   }).join("") + (rows.length > lsShow ? `<p><button type="button" class="ex-btn sub" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
