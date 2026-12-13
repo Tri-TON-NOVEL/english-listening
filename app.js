@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v54"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v55"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -548,11 +548,13 @@ player.addEventListener("state", () => {
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = player.playing ? "playing" : "paused";
 });
 let enKey = null;
+const loopCounted = new Set(); // 🔂 これだけ で、もう数えた項目
 // 手で前へ・次へ・位置を変えたときは、途中だった英語を「聞いた」に数えない
 for (const m of ["go", "jump", "stop", "pause"]) { const orig = player[m].bind(player); player[m] = (...a) => { enKey = null; return orig(...a); }; }
 player.addEventListener("step", e => {
   // 聞いた回数は、英語が最後まで流れて次へ移ったときだけ数える（途中で止めた・飛ばしたものは数えない）
-  if (step === "en" && e.detail !== "en" && player.playing && enKey && !settings.loopOne) addPlay(enKey); // 1つだけ繰り返しのときは数えない
+  // 🔂 これだけ のくり返し中は、その項目を1回だけ数える（何度流しても +1）
+  if (step === "en" && e.detail !== "en" && player.playing && enKey && !(settings.loopOne && loopCounted.has(enKey))) { addPlay(enKey); if (settings.loopOne) loopCounted.add(enKey); }
   if (e.detail === "en" && step !== "en") enKey = player.current ? keyOf(player.current) : null; // 英語が始まった項目（終わるころには次の項目に移っていることがある）
   step = e.detail;
   if (step === "ja" && settings.jaDisplay === "tap") revealed = true; // 日本語を読み上げたら表示する
@@ -567,8 +569,8 @@ $("again").onclick = () => player.jump(player.index, true);
 // 🔂 これだけ：今の項目だけを止めるまでくり返す（聞いた回数は数えない）
 function renderLoopOne() { $("loop-one").setAttribute("aria-pressed", String(!!settings.loopOne)); $("loop-one").classList.toggle("on", !!settings.loopOne); }
 $("loop-one").onclick = () => {
-  settings.loopOne = !settings.loopOne; renderLoopOne(); player.settingsChanged();
-  $("status").textContent = settings.loopOne ? "🔂 この項目だけをくり返します（聞いた回数は数えません）。もう一度押すと戻ります。" : "くり返しをやめました。";
+  settings.loopOne = !settings.loopOne; loopCounted.clear(); renderLoopOne(); player.settingsChanged();
+  $("status").textContent = settings.loopOne ? "🔂 この項目だけをくり返します（聞いた回数は1回だけ数えます）。⏭ で次の項目をくり返します。もう一度押すと戻ります。" : "くり返しをやめました。";
 };
 $("prev").onclick = () => player.go(-1);
 $("next").onclick = () => player.go(1);
