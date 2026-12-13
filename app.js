@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v19"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v20"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -84,7 +84,8 @@ function reload(keepIndex = true) {
 let session = { c: 0, x: 0 };            // このテストの正解・不正解の数
 let tstate = { open: false, hint: false, listening: false, result: null, interim: "" };
 const testing = () => ui.study === "test";
-const askEn = () => settings.testDir !== "ja-en"; // 英語を見て意味を答える
+const askEn = () => settings.testDir !== "ja-en"; // 英語を見て意味を答える（シャドーイングも英語が問題）
+const shadowing = () => settings.testDir === "shadow"; // 英語を聞いて、まねして言う
 
 // ---- 表示 ----
 function boldWords(s) {
@@ -170,15 +171,17 @@ function renderTest(item) {
   const enHtml = isS ? `<p class="en">${esc(en)}</p>` : `<p class="word">${esc(en)}</p><div class="ipa">${item.w.ipa ? "[" + esc(item.w.ipa) + "]" : ""}</div>`;
   const jaHtml = isS ? `<p class="ja prompt">${esc(item.s.ja)}</p>`
     : `<ul class="senses ja prompt">${item.w.senses.map(s => `<li>${posTag(s.pos)}${esc(s.text)}</li>`).join("")}</ul>`;
-  const prompt = askEn() ? enHtml : jaHtml;
+  const prompt0 = askEn() ? enHtml : jaHtml;
   let answer = askEn() ? jaHtml : enHtml;
-  // 音声で答えたときは、言えなかった単語に印を付ける
+  let prompt = prompt0;
+  // 音声で答えたときは、言えなかった単語に印を付ける（シャドーイングでは問題の英文に、英作文では答えの英文に）
   const r = tstate.result;
-  if (r && isS && !askEn() && r.exp) {
+  if (r && isS && r.exp) {
     // 表示は元の文のまま。1語ずつ比べた単語に直して、言えなかった語に印を付ける
     let i = 0;
     const marked = en.split(/\s+/).map(w => { const n = tokens(w).length; const ok = r.hit.slice(i, i + n).every(Boolean); i += n; return ok ? esc(w) : `<span class="miss">${esc(w)}</span>`; });
-    answer = `<p class="en">${i === r.exp.length ? marked.join(" ") : esc(en)}</p>`;
+    const html = `<p class="en">${i === r.exp.length ? marked.join(" ") : esc(en)}</p>`;
+    if (shadowing()) prompt = html; else if (!askEn()) answer = html;
   }
   const heard = tstate.listening ? `<div class="heard"><span class="listening">● 聞いています…</span> ${esc(tstate.interim)}</div>`
     : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>聞き取り: ${esc(r.heard || "（聞き取れませんでした）")}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
@@ -194,10 +197,10 @@ function renderTestControls() {
   const r = tstate.result;
   $("t-right").classList.toggle("suggest", !!r?.ok);
   $("t-wrong").classList.toggle("suggest", !!r && !r.ok);
-  $("t-mic").hidden = askEn() || !getSR();
+  $("t-mic").hidden = (askEn() && !shadowing()) || !getSR();
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
-  $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : "🎤 話して答える";
+  $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
   $("t-reveal").disabled = tstate.open;
 }
 
