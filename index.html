@@ -146,6 +146,17 @@
       <label><input type="checkbox" id="s-test-autocheck"> 正解なら「覚えた」を付け、不正解なら外す</label>
     </fieldset>
     <fieldset>
+      <legend>AI 解説（OpenAI）</legend>
+      <label>API キー <input type="password" id="s-openai-key" autocomplete="off" spellcheck="false" placeholder="sk-..."></label>
+      <label>モデル <input type="text" id="s-openai-model" autocomplete="off" spellcheck="false"></label>
+      <label>読み上げの声
+        <select id="s-openai-voice">
+          <option>nova</option><option>alloy</option><option>coral</option><option>sage</option><option>shimmer</option><option>ash</option><option>ballad</option><option>echo</option><option>fable</option><option>onyx</option>
+        </select>
+      </label>
+      <p class="hint">例文カードの「文の構造を AI に解説してもらう」で使います。キーはこの端末だけに保存します（端末ごとに入力）。作った解説は「同期する」で全端末に共有されます。読み上げ音声は端末ごとに初めて聞くときに作ります。例文の英文と和訳を OpenAI に送ります。</p>
+    </fieldset>
+    <fieldset>
       <legend>記録</legend>
       <p class="hint">聞いた回数・覚えたチェック・テストの記録は、「同期する」で iPhone・iPad・Windows に共通になります。</p>
       <button type="button" id="s-reset-plays" class="danger">聞いた回数をリセット（すべての端末）</button>

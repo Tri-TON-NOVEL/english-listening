@@ -3,15 +3,17 @@
 
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress } from "./drive.js";
+import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
 import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
+import { explainSentence, speakText, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, OPENAI_VOICE, DEFAULT_MODEL, DEFAULT_VOICE } from "./openai.js";
+import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange, getExplainAudio, putExplainAudio } from "./explain.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v16"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v17"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -118,7 +120,8 @@ function renderSentence(s) {
         <button data-play-word="${w.no}" aria-label="${esc(w.word)} を再生">🔊</button></li>`).join("")}
       </ul>
       ${phrases ? `<h3>使える★フレーズ</h3>${phrases}` : ""}
-    </div>` : ""}`;
+    </div>` : ""}
+    ${explainBlock(s)}`;
 }
 
 function renderWord(w) {
@@ -435,6 +438,7 @@ async function syncNow(interactive) {
     const token = await authorize(cid);
     const merged = await syncProgress(token, allProgress(), mergeProgress);
     if (applyMerged(merged)) { renderCard(); renderSummary(); }
+    if (applyExplain(await syncExplain(token, allExplain(), mergeExplain))) renderCard();
     lastSync = new Date(); localStorage.setItem("uew-progress-synced", String(startedAt));
   } catch (e) {
     unsent ||= before; syncErr = e.message;
@@ -445,19 +449,84 @@ async function syncNow(interactive) {
   }
 }
 let syncDue = 0;
-onProgressChange(kind => {
+const scheduleSync = kind => {
   unsent = true; renderSync();
   if (kind === "play") renderCard(); // 聞いた回数の表示を更新
   const due = Date.now() + (kind === "play" ? 60000 : 3000); // 聞いた回数は1分ごとにまとめて送る
   if (syncTimer && syncDue <= due) return;
   clearTimeout(syncTimer); syncDue = due;
   syncTimer = setTimeout(() => { syncTimer = null; syncNow(false); }, due - Date.now());
-});
+};
+onProgressChange(scheduleSync);
+onExplainChange(() => scheduleSync("edit"));
 document.addEventListener("visibilitychange", () => {
   // 閉じる・切り替えるときは送り、戻ってきたときはほかの端末の記録を読む
   if (document.visibilityState === "hidden" ? unsent : true) syncNow(false);
 });
 $("sync").onclick = () => syncNow(true);
+
+// ---- 文構造の解説（OpenAI）。作った解説は保存し、Drive で全端末共通にする ----
+let exBusy = null;       // 問い合わせ中の例文 ID
+let exPlaying = null;    // 読み上げ中の例文 ID
+let exLoading = null;    // 読み上げ音声を作っている例文 ID
+const exAudio = new Audio();
+exAudio.addEventListener("ended", () => { exPlaying = null; renderCard(); });
+exAudio.addEventListener("pause", () => { if (exPlaying) { exPlaying = null; renderCard(); } });
+function explainBlock(s) {
+  const ex = getExplain(s.id);
+  if (exBusy === s.id) return `<div class="explain"><p class="hint">AI に文の構造を問い合わせています…（10〜30秒）</p></div>`;
+  if (!ex) return `<div class="explain"><button type="button" class="ex-btn" data-ex-make>🧠 文の構造を AI に解説してもらう</button></div>`;
+  // 日本語を隠しているときは、解説（訳を含む）も隠す
+  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><button type="button" class="ex-btn" data-ex-show>📖 AI の解説を見る</button></div>`;
+  const body = esc(ex.display).replace(/【([^】]+)】/g, "<b>【$1】</b>").replace(/\n/g, "<br>");
+  const playLabel = exLoading === s.id ? "音声を作っています…" : exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く";
+  return `<div class="explain">
+    <h3>文の構造（AI 解説）</h3>
+    <div class="ex-body">${body}</div>
+    <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play ${exLoading === s.id ? "disabled" : ""}>${playLabel}</button>
+    <button type="button" class="ex-btn sub" data-ex-redo>作り直す</button>
+    <span class="hint">${esc(ex.model || "")}・${new Date(ex.at).toLocaleDateString("ja-JP")}</span></div>
+  </div>`;
+}
+async function makeExplain(s) {
+  if (!hasOpenAI()) { syncSettingsForm(); $("settings-dialog").showModal(); $("s-openai-key").focus(); $("status").textContent = "設定の「AI 解説」に OpenAI の API キーを入れてください。"; return; }
+  if (exBusy) return;
+  exBusy = s.id; renderCard();
+  try {
+    const ex = await explainSentence(s);
+    putExplain(s.id, { ...ex, lv: Math.ceil(s.from / 1000) });
+  } catch (e) { $("status").textContent = e.message; }
+  finally { exBusy = null; renderCard(); }
+}
+async function playExplain(s) {
+  if (exPlaying === s.id) { exAudio.pause(); return; }
+  const ex = getExplain(s.id); if (!ex) return;
+  player.pause();
+  try {
+    let blob = await getExplainAudio(s.id, ex);
+    if (!blob) {
+      exLoading = s.id; renderCard();
+      blob = await speakText(ex.speech);
+      await putExplainAudio(s.id, ex, blob);
+    }
+    if (exAudio.src) URL.revokeObjectURL(exAudio.src);
+    exAudio.src = URL.createObjectURL(blob);
+    exAudio.preservesPitch = true; exAudio.webkitPreservesPitch = true;
+    exAudio.playbackRate = settings.jaRate;
+    exLoading = null; exPlaying = s.id; renderCard();
+    await exAudio.play();
+    exAudio.playbackRate = settings.jaRate;
+  } catch (e) { exLoading = null; exPlaying = null; $("status").textContent = e.message; renderCard(); }
+}
+$("card").addEventListener("click", e => {
+  const s = player.current?.kind === "sentence" ? player.current.s : null;
+  if (!s) return;
+  if (e.target.closest("[data-ex-show]")) { revealed = true; renderCard(); }
+  else if (e.target.closest("[data-ex-make]")) makeExplain(s);
+  else if (e.target.closest("[data-ex-redo]")) { if (confirm("この例文の解説を作り直します（OpenAI の利用料が少しかかります）。よろしいですか？")) makeExplain(s); }
+  else if (e.target.closest("[data-ex-play]")) playExplain(s);
+});
+player.addEventListener("card", () => { if (exPlaying) exAudio.pause(); });
 // ---- 範囲ダイアログ ----
 function syncRangeForm() {
   const f = ui[ui.mode];
@@ -484,6 +553,7 @@ function syncSettingsForm() {
   $("s-continuous").checked = settings.continuous; $("s-loop").checked = settings.loop;
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
+  $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; $("s-openai-voice").value = localStorage.getItem(OPENAI_VOICE) || DEFAULT_VOICE;
   $("s-test-dir").value = settings.testDir; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
 }
 $("open-settings").onclick = () => { syncSettingsForm(); $("settings-dialog").showModal(); };
@@ -504,7 +574,7 @@ $("settings-dialog").addEventListener("input", () => {
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (!["s-ja-display", "s-bold", "s-test-dir", "s-test-speak", "s-test-autocheck"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-dir", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-openai-voice"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
@@ -622,3 +692,6 @@ $("s-reset-plays").onclick = () => {
   resetPlays(); renderCard();
   $("status").textContent = "聞いた回数をリセットしました。";
 };
+for (const [id, k] of [["s-openai-key", OPENAI_KEY], ["s-openai-model", OPENAI_MODEL], ["s-openai-voice", OPENAI_VOICE]]) {
+  $(id).addEventListener("change", () => { const v = $(id).value.trim(); if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); });
+}

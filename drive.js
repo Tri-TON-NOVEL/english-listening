@@ -503,8 +503,20 @@ export async function diagnose(clientId, log, files = []) {
 const PROGRESS_FILE = "progress-v1.json.gz";
 export const hasToken = clientId => !!(granted?.clientId === clientId && Date.now() < granted.expires);
 
-export async function syncProgress(token, local, merge) {
-  const q = new URLSearchParams({ spaces: "appDataFolder", q: `name = '${PROGRESS_FILE}' and trashed = false`, fields: "files(id,modifiedTime)", orderBy: "modifiedTime desc" });
+export const syncProgress = (token, local, merge) => syncFile(token, PROGRESS_FILE, local, merge);
+// 解説はレベルごとのファイルに分ける（1つが大きくなりすぎて送れなくならないように）
+export async function syncExplain(token, local, merge) {
+  let all = {};
+  for (let lv = 1; lv <= 12; lv++) {
+    const part = Object.fromEntries(Object.entries(local).filter(([, x]) => x.lv === lv));
+    all = { ...all, ...await syncFile(token, `explain-L${String(lv).padStart(2, "0")}.json.gz`, part, merge) };
+  }
+  return all;
+}
+
+// 記録ファイルを読み、手元とまとめて書き戻す（無ければ作る）
+async function syncFile(token, FILE, local, merge) {
+  const q = new URLSearchParams({ spaces: "appDataFolder", q: `name = '${FILE}' and trashed = false`, fields: "files(id,modifiedTime)", orderBy: "modifiedTime desc" });
   const found = (await retry(async () => (await api(API + "?" + q, token)).json())).files;
   let remote = {};
   if (found.length) {
@@ -512,12 +524,13 @@ export async function syncProgress(token, local, merge) {
     try { remote = JSON.parse(await (await gunzip(blob)).text()); } catch { remote = {}; }
   }
   const merged = merge(remote, local);
+  if (JSON.stringify(merged) === JSON.stringify(remote)) return merged; // 変わりがなければ書かない（無い・空なら作らない）
   const body = await gzip(new Blob([JSON.stringify(merged)]));
   if (found.length) {
     await retry(async () => api(UPLOAD + "/" + found[0].id + "?uploadType=media", token, { method: "PATCH", headers: { "Content-Type": "application/gzip" }, body }));
     for (const f of found.slice(1)) await remove(token, f.id); // 2台が同時に初めて作ったときの重複を片付ける
   } else {
-    await retry(() => send(token, PROGRESS_FILE, body, { via: "fetch" }));
+    await retry(() => send(token, FILE, body, { via: "fetch" }));
   }
   return merged;
 }

@@ -134,3 +134,11 @@ body[data-study="learn"] .test-only, body[data-study="test"] .learn-only { displ
 .subbar .sync { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
 .subbar .sync.need { border-color: var(--accent); color: var(--accent); }
 .subbar .sync.err { border-color: #c0392b; color: #c0392b; }
+.explain { margin-top: 16px; padding-top: 10px; border-top: 1px solid var(--line); font-size: 15px; }
+.explain h3 { font-size: 13px; color: var(--muted); margin: 0 0 6px; font-weight: 600; }
+.explain .ex-body { line-height: 1.75; }
+.explain .ex-body b { color: var(--accent); }
+.explain .ex-tools { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-top: 10px; }
+.ex-btn { border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 10px; padding: 6px 12px; font-size: 14px; }
+.ex-btn.sub { border-color: var(--line); color: var(--muted); }
+dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
