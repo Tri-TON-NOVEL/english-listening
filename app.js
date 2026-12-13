@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v30"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v31"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -152,12 +152,16 @@ function renderWord(w) {
       </div>` : ""}`;
 }
 
+const MODE_NAME = { "en-ja": "英→意味", "ja-en": "日→英", shadow: "シャドーイング", dict: "書き取り" };
+// 日時の短い表示（今年なら年を省く）
+const when = ms => { const d = new Date(ms), now = new Date(); return (d.getFullYear() === now.getFullYear() ? "" : d.getFullYear() + "/") + `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
+const lastTest = r => r?.t ? `${when(r.t)}${r.tm ? " " + (MODE_NAME[r.tm] || r.tm) : ""} ${r.r ? "○" : "×"}` : "";
 // 「覚えた」ボタンと、これまでのテスト結果
 function checkButton(item) {
   const k = keyOf(item), r = getRec(k);
-  const rec = r && (r.c || r.x) ? `<span class="rec">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
+  const rec = r && (r.c || r.x) ? `<span class="rec" title="最後にテスト: ${lastTest(r)}">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
   const n = plays(k);
-  return `<span class="rec">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button><button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
+  return `<span class="rec" title="${r?.pt && n ? "最後に聞いた: " + when(r.pt) : ""}">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button><button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
 }
 
 // テストの問題カード
@@ -947,7 +951,6 @@ $("card").addEventListener("keydown", e => {
 });
 
 // ---- 成績・苦手（テストの記録から） ----
-const MODE_NAME = { "en-ja": "英→意味", "ja-en": "日→英", shadow: "シャドーイング", dict: "書き取り" };
 const pct = (c, x) => c + x ? Math.round(c / (c + x) * 100) + "%" : "-";
 function statsHtml() {
   const P = allProgress();
@@ -1053,7 +1056,7 @@ function renderList() {
     return `<div class="ls-row" data-k="${k}">
       <label class="ls-known"><input type="checkbox" data-ls-known ${r.k ? "checked" : ""}> 覚えた</label>
       <button type="button" class="linkish ls-label" data-goto="${k}">${esc(label)}</button>
-      <div class="ls-meta">○${r.c || 0} ×${r.x || 0}${r.r != null ? `（前回 ${r.r ? "○" : "×"}）` : ""} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${modes ? `<br>${modes}` : ""}${at ? ` ・ ${new Date(at).toLocaleDateString("ja-JP")}` : ""}</div>
+      <div class="ls-meta">○${r.c || 0} ×${r.x || 0}${r.r != null ? `（前回 ${r.r ? "○" : "×"}）` : ""} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${r.t ? `<br>最後にテスト: ${lastTest(r)}` : ""}${r.pt && n ? `${r.t ? " ・ " : "<br>"}最後に聞いた: ${when(r.pt)}` : ""}${modes ? `<br>${modes}` : ""}</div>
       <button type="button" class="ex-btn sub" data-ls-clear>記録を消す</button>
     </div>`;
   }).join("") + (rows.length > lsShow ? `<p><button type="button" class="ex-btn sub" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;

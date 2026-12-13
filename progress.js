@@ -1,5 +1,6 @@
 // 学習の記録（この端末の localStorage に保存し、Google Drive の記録と同期する）
 //   k: 「覚えた」チェック / c: テストの正解数 / x: 不正解数 / r: 前回の結果（1=正解, 0=不正解） / t: 前回テストした時刻
+//   tm: 最後にテストした出題のしかた / pt: 最後に聞いた時刻
 //   u: この項目を最後に変えた時刻（同期で、新しい方を残すのに使う）
 "use strict";
 
@@ -30,7 +31,7 @@ export function record(k, ok, mode = "", missed = [], attempt = null) {
   if (ok) r.c = (r.c || 0) + 1; else r.x = (r.x || 0) + 1;
   if (mode) { const m = (r.m ||= {})[mode] ||= [0, 0]; m[ok ? 0 : 1]++; }
   if (missed.length) { r.mc ||= {}; for (const w of missed) r.mc[w] = (r.mc[w] || 0) + 1; }
-  r.r = ok ? 1 : 0; r.t = r.u = Date.now();
+  r.r = ok ? 1 : 0; r.t = r.u = Date.now(); if (mode) r.tm = mode; // 最後にテストした日時と出題のしかた
   save();
 }
 
