@@ -66,27 +66,43 @@ async function latestManifest(token) {
   return { id: m.id, ...(await retry(async () => (await api(API + "/" + m.id + "?alt=media", token)).json())) };
 }
 
-// ファイルを送る（進み具合つき）。appProperties.sig に中身の印を付けて、次回は同じものを送らずに済むようにする
-async function uploadBlob(token, name, blob, onProgress, sig = "") {
+// ファイルを送る（マルチパート。1回の通信で送り終える。進み具合つき）
+// appProperties.sig に中身の印を付けて、次回は同じものを送らずに済むようにする
+function uploadBlob(token, name, blob, onProgress, sig = "") {
   const meta = { name, parents: ["appDataFolder"] };
   if (sig) meta.appProperties = { sig };
-  const r = await api(UPLOAD + "?uploadType=resumable&fields=id", token, {
-    method: "POST",
-    headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": String(blob.size) },
-    body: JSON.stringify(meta)
-  });
-  const location = r.headers.get("Location");
-  if (!location) throw new Error("アップロードを始められませんでした。");
+  const b = "uew" + Math.random().toString(36).slice(2);
+  const body = new Blob([
+    `--${b}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n${JSON.stringify(meta)}\r\n`,
+    `--${b}\r\nContent-Type: application/octet-stream\r\n\r\n`, blob, `\r\n--${b}--\r\n`
+  ]);
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
-    x.open("PUT", location);
-    x.timeout = 120000; // 2分進まなければ切れたとみなす
-    x.upload.onprogress = e => onProgress?.(e.loaded);
-    x.onload = () => x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText).id) : reject(Object.assign(new Error("アップロードに失敗しました（HTTP " + x.status + "）。"), { status: x.status }));
-    x.onerror = () => reject(new Error("アップロード中に通信が切れました。"));
+    x.open("POST", UPLOAD + "?uploadType=multipart&fields=id");
+    x.setRequestHeader("Authorization", "Bearer " + token);
+    x.setRequestHeader("Content-Type", "multipart/related; boundary=" + b);
+    x.timeout = 120000; // 2分で終わらなければ切れたとみなす
+    x.upload.onprogress = e => onProgress?.(Math.min(blob.size, e.loaded));
+    x.onload = () => {
+      if (x.status >= 200 && x.status < 300) { resolve(JSON.parse(x.responseText).id); return; }
+      if (x.status === 401) granted = null;
+      let detail = ""; try { detail = JSON.parse(x.responseText).error?.message || ""; } catch {}
+      reject(Object.assign(new Error(x.status === 401 ? "Googleの認証が切れました。もう一度押してください（済んだ分は続きから進みます）。"
+        : `アップロードに失敗しました（HTTP ${x.status}${detail ? "：" + detail : ""}）。`), { status: x.status }));
+    };
+    x.onerror = () => reject(new Error("アップロードの通信ができませんでした。"));
     x.ontimeout = () => reject(new Error("アップロードが進まなくなりました。"));
-    x.send(blob);
+    x.send(body);
   });
+}
+
+// 単語データは圧縮して送る（約7MB → 約1MB）
+async function gzip(blob) {
+  if (!("CompressionStream" in window)) return null;
+  return new Response(blob.stream().pipeThrough(new CompressionStream("gzip"))).blob();
+}
+async function gunzip(blob) {
+  return new Response(blob.stream().pipeThrough(new DecompressionStream("gzip"))).blob();
 }
 
 // 通信が切れたときは少し待って何回かやり直す（認証切れはやり直さない）
@@ -107,7 +123,7 @@ async function hash(text) {
 }
 
 const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + "MB";
-const PACK_BYTES = 8 * 1048576; // 1パックの大きさの目安（通信が切れても失うのはこれだけ）
+const PACK_BYTES = 4 * 1048576; // 1パックの大きさの目安（マルチパートで送れる 5MB 以内。通信が切れても失うのはこれだけ）
 
 // ================= PC → Drive =================
 // distFiles: dist フォルダの File 一覧、soundFiles: Sounds フォルダの File 一覧
@@ -162,12 +178,14 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
     sent += p.size;
   }
   progress("単語データをアップロード中…", 1);
-  const dataBlob = new Blob([JSON.stringify(data)], { type: "application/json" });
-  const dataId = await retry(() => uploadBlob(token, PREFIX + "data.json", dataBlob), msg => progress(msg));
+  const rawData = new Blob([JSON.stringify(data)], { type: "application/json" });
+  const zipped = await gzip(rawData);
+  const dataBlob = zipped || rawData;
+  const dataId = await retry(() => uploadBlob(token, PREFIX + "data.json" + (zipped ? ".gz" : ""), dataBlob), msg => progress(msg));
   const manifest = {
     version: 1, built: data.built, uploaded: new Date().toISOString(),
     words: data.words.length, sentences: data.sentences.length,
-    data: { id: dataId, size: dataBlob.size },
+    data: { id: dataId, size: dataBlob.size, gzip: !!zipped },
     packs: packs.map(({ blob, ...p }) => p)
   };
   const manifestId = await retry(() => uploadBlob(token, MANIFEST, new Blob([JSON.stringify(manifest)], { type: "application/json" })), msg => progress(msg));
@@ -197,7 +215,8 @@ export async function downloadToDevice(token, progress, levels = null) {
   const state = { built: m.built, uploaded: m.uploaded, packs: packsDone };
 
   progress("単語データをダウンロード中…", 0);
-  const dblob = await retry(async () => (await api(API + "/" + m.data.id + "?alt=media", token)).blob(), msg => progress(msg));
+  let dblob = await retry(async () => (await api(API + "/" + m.data.id + "?alt=media", token)).blob(), msg => progress(msg));
+  if (m.data.gzip) dblob = await gunzip(dblob);
   await cache.put(dataKey, new Response(dblob, { headers: { "Content-Type": "application/json" } }));
   state.data = m.data.id;
   localStorage.setItem(STATE_KEY, JSON.stringify(state));
