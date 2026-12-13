@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v67"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v68"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -279,9 +279,8 @@ function preparePos() {
   const ticks = [];
   const starts = []; // [そのレベルの最初の番号, レベル]
   for (let i = 0; i < N; i++) if (!i || lv(all[i]) !== lv(all[i - 1])) starts.push([i, lv(all[i])]);
-  for (const [i] of starts) if (i > 0) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}"></i>`); // Lv1 の前（左端）には引かない
+  for (const [i] of starts) ticks.push(`<i class="tick" style="left:${i ? x(i - 0.5) : "9px"}"></i>`); // 各レベルの始まりに縦棒（その下に番号）。Lv1 は左端
   lvStarts = starts.map(([i]) => i);
-  if (N) ticks.push(`<i class="tick" style="left:${x(N - 0.5)}"></i>`); // 最後（Lv12 の終わり）
   // 各レベルの縦棒の下に番号（Lv1 は左端）。押すとそのレベルの最初へ
   $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${i ? x(i - 0.5) : "9px"}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
   requestAnimationFrame(spreadLvLabels);
