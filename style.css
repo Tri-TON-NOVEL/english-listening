@@ -101,3 +101,4 @@ dialog .buttons.spread { justify-content: space-between; }
 dialog .danger { background: none; border: 1px solid #c0392b; color: #c0392b; border-radius: 8px; padding: 6px 12px; }
 dialog button:disabled { opacity: .5; }
 .empty .primary { background: var(--accent); color: #fff; border: 0; border-radius: 8px; padding: 8px 18px; margin-top: 12px; }
+.diag { white-space: pre-wrap; word-break: break-all; font-size: 12px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 8px; margin: 0; max-height: 40vh; overflow: auto; }

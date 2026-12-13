@@ -3,7 +3,7 @@
 
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, CLIENT_KEY } from "./drive.js";
+import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY } from "./drive.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -326,12 +326,34 @@ async function runDrive(action) {
     progress(await action(token, progress), 1);
   } catch (e) {
     $("d-status").textContent = e.message;
+    // 接続テストで見られるよう、最後のエラーを覚えておく（直前の進み具合の表示も添える）
+    localStorage.setItem("uew-last-error", JSON.stringify({ at: new Date().toLocaleString("ja-JP"), name: e.name, message: e.message, status: e.status || "" }));
   } finally {
     busy = false; bar.hidden = true;
     for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = false;
     renderDevice();
   }
 }
+$("d-test").onclick = async () => {
+  if (busy) return;
+  busy = true; $("d-test").disabled = true;
+  const out = $("d-diag"); out.hidden = false; out.textContent = ""; $("d-copy").hidden = true;
+  const log = line => { out.textContent += line + "\n"; out.scrollTop = out.scrollHeight; };
+  const clientId = $("d-client").value.trim();
+  if (clientId) localStorage.setItem(CLIENT_KEY, clientId);
+  try {
+    const last = localStorage.getItem("uew-last-error");
+    if (last) { const e = JSON.parse(last); log(`前回のエラー（${e.at}）: ${e.name} ${e.status} ${e.message}`); }
+    log(`選んだファイル: dist ${$("d-dist").files.length} 件 / Sounds ${$("d-sounds").files.length} 件`);
+    await diagnose(clientId, log);
+  } catch (e) { log("NG  予期しないエラー：" + e.name + " " + e.message); }
+  finally { busy = false; $("d-test").disabled = false; $("d-copy").hidden = false; }
+};
+$("d-copy").onclick = async () => {
+  try { await navigator.clipboard.writeText($("d-diag").textContent); $("d-copy").textContent = "コピーしました"; }
+  catch { $("d-copy").textContent = "コピーできません（選んでコピーしてください）"; }
+  setTimeout(() => { $("d-copy").textContent = "結果をコピー"; }, 2000);
+};
 $("d-download").onclick = () => runDrive(async (token, progress) => {
   player.stop();
   const v = $("d-levels").value;

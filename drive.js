@@ -259,3 +259,30 @@ export async function clearDevice() {
   await caches.delete(STORE);
   localStorage.removeItem(STATE_KEY);
 }
+
+// ================= 接続テスト =================
+// 認証 → 一覧 → 小さなファイルを送る → 読み出す → 消す を順に試し、どこで止まるかを1行ずつ返す
+export async function diagnose(clientId, log) {
+  const step = async (label, fn) => {
+    try { const r = await fn(); log(`OK  ${label}${r ? "：" + r : ""}`); return true; }
+    catch (e) { log(`NG  ${label}：${e.name === "TypeError" ? "通信できない（" + e.message + "）" : e.message}`); return false; }
+  };
+  log(`アプリ: ${location.origin}${location.pathname}`);
+  log(`ブラウザ: ${navigator.userAgent}`);
+  log(`クライアントID: ${clientId ? clientId.slice(0, 12) + "…" + clientId.slice(-28) : "（未入力）"}`);
+  if (!clientId.endsWith(".apps.googleusercontent.com")) { log("NG  クライアントIDの形式が違います（.apps.googleusercontent.com で終わるはず）"); return; }
+  if (!await step("Google認証の部品の読み込み", async () => { if (!window.google?.accounts?.oauth2) throw new Error("読み込めていません（通信や広告ブロックを確認）"); })) return;
+  let token = null;
+  if (!await step("Googleの認証（ログインと許可）", async () => { token = await authorize(clientId); })) return;
+  if (!await step("Drive のアプリ専用領域の一覧", async () => `${(await listFiles(token)).length} 件`)) return;
+  const body = new Blob(["uew connection test " + new Date().toISOString()]);
+  let id = null;
+  if (!await step("小さなファイルを送る（マルチパート）", async () => { id = await uploadBlob(token, PREFIX + "test.txt", body); return "id " + id.slice(0, 8) + "…"; })) return;
+  await step("送ったファイルを読み出す", async () => {
+    const t = await (await api(API + "/" + id + "?alt=media", token)).text();
+    if (t !== await body.text()) throw new Error("中身が一致しません");
+    return "一致";
+  });
+  await step("送ったファイルを消す", async () => { await api(API + "/" + id, token, { method: "DELETE" }); });
+  log("テスト終了");
+}
