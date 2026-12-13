@@ -157,7 +157,12 @@
       <label><input type="checkbox" id="s-test-autocheck"> 正解なら「覚えた」を付け、不正解なら外す</label>
     </fieldset>
     <fieldset>
-      <legend>文の構造の解説</legend>
+      <legend>音声入力</legend>
+      <label>マイク <select id="s-mic"><option value="">既定のマイク</option></select></label>
+      <button type="button" id="s-mic-load" class="ex-btn sub">マイクの一覧を読み込む</button>
+      <p class="hint">Windows などでマイクが複数あるときに選びます（Chrome / Edge）。選んだマイクはこの端末だけに保存します。iPhone・iPad は既定のマイクを使います。</p>
+    </fieldset>
+$1
       <label>OpenAI API キー（なくても可） <input type="password" id="s-openai-key" autocomplete="off" spellcheck="false" placeholder="sk-..."></label>
       <label>モデル <input type="text" id="s-openai-model" autocomplete="off" spellcheck="false"></label>
       <label>解説を読む声 <select id="s-ja-voice"></select> <button type="button" id="s-ja-voice-test" class="ex-btn sub">試しに聞く</button></label>

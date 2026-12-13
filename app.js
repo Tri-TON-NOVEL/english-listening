@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v25"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v26"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -331,7 +331,7 @@ let rec = null;
 function stopListening(cancel = false) {
   if (!rec) return;
   const r = rec; rec = null;
-  if (cancel) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} tstate.listening = false; }
+  if (cancel) { r.onresult = r.onend = r.onerror = null; try { r.abort(); } catch {} tstate.listening = false; stopMic(); }
   else try { r.stop(); } catch {}
 }
 function listen() {
@@ -367,7 +367,24 @@ function listen() {
   rec = r;
   tstate.listening = true; tstate.interim = ""; tstate.result = null; $("status").textContent = "";
   renderCard();
-  try { r.start(); } catch (e) { rec = null; tstate.listening = false; $("status").textContent = "音声認識を始められません：" + e.message; renderCard(); }
+  startWithMic(r);
+}
+
+// 設定で選んだマイクで聞く（Chrome / Edge は音声認識にマイクを渡せる。渡せないブラウザでは既定のマイク）
+const MIC_KEY = "uew-mic";
+let micTrack = null;
+const stopMic = () => { micTrack?.stop(); micTrack = null; };
+async function startWithMic(r) {
+  const id = localStorage.getItem(MIC_KEY);
+  stopMic();
+  if (id && navigator.mediaDevices?.getUserMedia) {
+    try { micTrack = (await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: id } } })).getAudioTracks()[0]; }
+    catch { $("status").textContent = "選んだマイクが見つからないので、既定のマイクで聞きます（設定で選び直せます）。"; }
+  }
+  if (rec !== r) { stopMic(); return; } // 待っている間に止められた
+  const end = r.onend; r.onend = e => { stopMic(); end?.(e); };
+  try { micTrack ? r.start(micTrack) : r.start(); }
+  catch (e) { stopMic(); rec = null; tstate.listening = false; $("status").textContent = "音声認識を始められません：" + e.message; renderCard(); }
 }
 
 document.addEventListener("pointerdown", () => { userActed = true; }, { capture: true, once: true });
@@ -692,7 +709,7 @@ function syncSettingsForm() {
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
 $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
 }
-$("open-settings").onclick = () => { syncSettingsForm(); $("s-version").textContent = APP_VERSION; $("settings-dialog").showModal(); };
+$("open-settings").onclick = () => { syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; $("settings-dialog").showModal(); };
 const num = (v, lo, hi, d) => { const x = parseFloat(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
 $("settings-dialog").addEventListener("input", () => {
   settings.enRate = +$("s-en-rate").value; settings.jaRate = +$("s-ja-rate").value;
@@ -710,7 +727,7 @@ settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-te
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
@@ -925,3 +942,17 @@ $("st-body").addEventListener("click", e => {
   }
   ui[mode][idxField()] = Math.max(0, i); saveUi(); reload();
 });
+// マイクの一覧（名前は、マイクの使用を一度許可すると出る）
+async function fillMics(ask = false) {
+  const sel = $("s-mic"), want = localStorage.getItem(MIC_KEY) || "";
+  if (!navigator.mediaDevices?.enumerateDevices) { sel.disabled = true; return; }
+  try {
+    if (ask) (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
+    const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
+    sel.innerHTML = `<option value="">既定のマイク</option>` + mics.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || "マイク " + (i + 1) + "（名前は「一覧を読み込む」で表示）")}</option>`).join("");
+    sel.value = mics.some(d => d.deviceId === want) ? want : "";
+    if (want && !mics.some(d => d.deviceId === want)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(want)}">（前に選んだマイク：今は見つかりません）</option>`), sel.value = want;
+  } catch (e) { $("status").textContent = "マイクの一覧を読めません：" + e.message; }
+}
+$("s-mic").addEventListener("change", () => { const v = $("s-mic").value; if (v) localStorage.setItem(MIC_KEY, v); else localStorage.removeItem(MIC_KEY); });
+$("s-mic-load").onclick = () => fillMics(true);
