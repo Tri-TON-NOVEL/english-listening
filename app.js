@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v60"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v61"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -578,9 +578,12 @@ $("play").onclick = () => player.toggle();
 // 再生モードのボタン（押すたびに切り替わる）：普通 → 🔂 この項目 → 🔁 レベル内 → 🔁 全部
 //   普通：最後まで流して止まる / この項目：今の項目だけをくり返す（⏭ で次の項目をくり返す。聞いた回数は各項目1回だけ）
 //   レベル内：今のレベルの最後まで行ったら、そのレベルの最初へ / 全部：最後まで行ったら最初へ
-const REPEAT = { off: "▶ 普通", one: "🔂 この項目", level: "🔁 レベル内", all: "🔁 全部" };
+const REPEAT = { off: "普通の再生", one: "この項目をくり返す", level: "レベル内でくり返す", all: "全部くり返す" };
+const REPEAT_SHORT = { off: "普通", one: "この項目", level: "レベル内", all: "全部" };
+// よくあるリピートの印：循環する矢印。この項目は中に「1」、レベル内は中に「Lv」。普通は薄い矢印
+const repeatIcon = m => `<svg viewBox="0 0 32 24" width="40" height="30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13V9a3 3 0 0 1 3-3h16"/><path d="M21 3l3 3-3 3"/><path d="M27 11v4a3 3 0 0 1-3 3H8"/><path d="M11 21l-3-3 3-3"/></g>${m === "one" ? `<text x="16" y="15.6" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor">1</text>` : m === "level" ? `<text x="16" y="15.2" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor">Lv</text>` : ""}</svg>`;
+function renderRepeat() { const m = repeatMode(); $("repeat").innerHTML = repeatIcon(m) + `<span>${REPEAT_SHORT[m]}</span>`; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "再生モード：" + REPEAT[m]); $("repeat").title = REPEAT[m] + "（押すたびに 普通 → この項目 → レベル内 → 全部）"; }
 const repeatMode = () => settings.loopOne ? "one" : settings.loopLevel ? "level" : settings.loop ? "all" : "off";
-function renderRepeat() { const m = repeatMode(); $("repeat").textContent = REPEAT[m]; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "再生モード：" + REPEAT[m].replace(/^\S+\s/, "")); }
 $("repeat").onclick = () => {
   const next = { off: "one", one: "level", level: "all", all: "off" }[repeatMode()];
   settings.loopOne = next === "one"; settings.loopLevel = next === "level"; settings.loop = next === "all";

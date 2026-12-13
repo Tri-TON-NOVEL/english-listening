@@ -238,8 +238,11 @@ dialog .row { flex-wrap: wrap; }
 .card .ja.open { cursor: pointer; }
 .card .ja.open::after { content: "　▲ 閉じる"; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .card .en.hidden-en { color: var(--muted); letter-spacing: 2px; }
-.chip#loop-one.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 日本語を「閉じる」も、「日本語を見る」と同じ丸いボタンの形に */
 .card .ja.open::after { content: "閉じる"; display: table; margin-top: 8px; white-space: nowrap; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 6px 16px; color: var(--accent); font-size: 14px; font-weight: normal; line-height: 1.4; }
 .ex-head { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; font-size: 14px; }
-.chip#repeat.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* 再生モード（リピート）ボタン：普通は薄く、くり返し中は色付き */
+/* 再生モード（リピート）ボタン：ほかのボタンと同じ丸いボタン。循環矢印＋名前。くり返し中は「覚えた」と同じ色 */
+.chip.repeat-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 14px 1px 8px; }
+.chip.repeat-btn svg { flex: none; }
+.chip.repeat-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
