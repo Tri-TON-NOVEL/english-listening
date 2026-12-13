@@ -241,3 +241,4 @@ dialog .row { flex-wrap: wrap; }
 .chip#loop-one.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 /* 日本語を「閉じる」も、「日本語を見る」と同じ丸いボタンの形に */
 .card .ja.open::after { content: "閉じる"; display: table; margin-top: 8px; white-space: nowrap; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 6px 16px; color: var(--accent); font-size: 14px; font-weight: normal; line-height: 1.4; }
+.ex-head { display: flex; justify-content: space-between; align-items: center; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); font-weight: 700; font-size: 14px; }

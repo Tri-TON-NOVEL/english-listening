@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v56"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v58"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -33,6 +33,7 @@ const saveUi = () => localStorage.setItem(UKEY, JSON.stringify(ui));
 const player = new Player(settings);
 let data = null;
 let revealed = false;
+let exOpen = false; // 例文の「文の構造の解説」（単語・フレーズ・解説）を開いているか。日本語を見るとは別
 let step = null;
 
 // ---- 並びを作る ----
@@ -109,16 +110,24 @@ const posTag = p => p ? `<span class="pos">${esc(p)}</span>` : "";
 const jaClass = () => settings.jaDisplay !== "tap" ? "ja" : revealed ? "ja open" : "ja hidden"; // タップで表示：押すたびに開く ⇔ 閉じる
 
 function renderSentence(s) {
-  const words = s.words.map(no => data.wordByNo.get(no)).filter(Boolean);
   const showJa = settings.jaDisplay !== "hide";
-  const phrases = (s.phrases || []).map(p => `<div><span class="p-en">${esc(p.en)}</span> <span class="p-ja">${esc(p.ja)}</span></div>`).join("");
   return `
     <div class="${step === "en" ? "playing-en" : ""}">
       <div class="meta"><span>${esc(s.id)}</span><span>Lv.${Math.ceil(s.from / 1000)}</span><span>${esc(s.category)}</span></div>
       <p class="en">${boldWords(s)}</p>
       ${showJa ? `<p class="${jaClass()}" id="ja"><span>${esc(s.ja)}</span></p>` : ""}
     </div>
-    ${showJa && (revealed || settings.jaDisplay === "always") ? `
+    ${sentenceDetail(s)}`;
+}
+
+// 例文の「文の構造の解説」部分（単語・フレーズ・解説）。学習とテストで共通
+function sentenceDetail(s) {
+  const words = s.words.map(no => data.wordByNo.get(no)).filter(Boolean);
+  const showJa = settings.jaDisplay !== "hide", always = settings.jaDisplay === "always" && !testing();
+  const phrases = (s.phrases || []).map(p => `<div><span class="p-en">${esc(p.en)}</span> <span class="p-ja">${esc(p.ja)}</span></div>`).join("");
+  return `
+    ${exOpen && !always ? `<div class="ex-head"><span>📖 文の構造の解説</span><button type="button" class="btn" data-ex-hide>閉じる</button></div>` : ""}
+    ${exOpen || (showJa && always) ? `
     <div class="sub">
       <h3>この例文の単語</h3>
       <ul class="words-in">${words.map(w => `
@@ -129,7 +138,6 @@ function renderSentence(s) {
     </div>` : ""}
     ${explainBlock(s)}`;
 }
-
 function renderWord(w) {
   const showJa = settings.jaDisplay !== "hide";
   const open = showJa && (revealed || settings.jaDisplay === "always");
@@ -211,7 +219,8 @@ function renderTest(item) {
     ${prompt}
     ${!askEn() && tstate.hint && !tstate.open ? `<p class="hintline">${esc(hintOf(en))}</p>` : ""}
     ${heard}${lastHtml}
-    ${tstate.open ? `<div class="answer">${answer}</div>` : `<div class="reveal-row"><button type="button" class="btn primary" data-reveal>${dictating() ? "答え合わせ" : "答えを見る"}</button></div>`}`;
+    ${tstate.open ? `<div class="answer">${answer}</div>` : `<div class="reveal-row"><button type="button" class="btn primary" data-reveal>${dictating() ? "答え合わせ" : "答えを見る"}</button></div>`}
+    ${isS && tstate.open ? sentenceDetail(item.s) : ""}`;
 }
 function renderTestControls() {
   if (!testing()) return;
@@ -302,7 +311,7 @@ if ("mediaSession" in navigator) {
 
 // ---- イベント ----
 player.addEventListener("card", () => {
-  revealed = false;
+  revealed = false; exOpen = false;
   stopListening(true); cancelAuto(); clearLastVoice();
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
@@ -711,16 +720,17 @@ function explainBlock(s) {
       <button type="button" class="ex-btn sub" data-ex-copy>問い合わせ文をもう一度コピー</button></div>
     </div>` : "";
   const ask = `<button type="button" class="ex-btn" data-ex-web>💬 ChatGPT に${ex ? "もう一度" : ""}聞く（無料）</button>${hasOpenAI() ? `<button type="button" class="ex-btn sub" data-ex-make>⚡ API で自動作成</button>` : ""}`;
-  if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">文の構造の解説</span></div>${paste}</div>`;
-  // 日本語を隠しているときは、解説（訳を含む）も隠す
-  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><div class="ex-tools"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button>${ask}</div>${paste}</div>`;
+  // 解説（単語・フレーズ・訳を含む）は「文の構造の解説を見る」で開く。「日本語を見る」は例文の訳だけ
+  const hideBtn = ""; // 閉じるは開いた部分の先頭にある（renderSentence）
+  if ((settings.jaDisplay !== "always" || testing()) && !exOpen) return `<div class="explain"><div class="ex-tools"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button>${ask}</div>${paste}</div>`;
+  if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">文の構造の解説はまだありません</span>${hideBtn}</div>${paste}</div>`;
   const body = esc(ex.display).replace(/【([^】]+)】/g, "<b>【$1】</b>").replace(/\n/g, "<br>");
   return `<div class="explain">
     <h3>文の構造（解説）</h3>
     <div class="ex-body">${body}</div>
     <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play>${exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く"}</button>
     ${ask}
-    <span class="hint">${esc(ex.model || "")}・${new Date(ex.at).toLocaleDateString("ja-JP")}</span></div>
+    <span class="hint">${esc(ex.model || "")}・${new Date(ex.at).toLocaleDateString("ja-JP")}</span>${hideBtn}</div>
     ${paste}
   </div>`;
 }
@@ -785,7 +795,8 @@ $("card").addEventListener("input", e => { if (e.target.id === "ex-draft") exDra
 $("card").addEventListener("click", async e => {
   const s = player.current?.kind === "sentence" ? player.current.s : null;
   if (!s) return;
-  if (e.target.closest("[data-ex-show]")) { revealed = true; renderCard(); }
+  if (e.target.closest("[data-ex-show]")) { exOpen = true; renderCard(); }
+  else if (e.target.closest("[data-ex-hide]")) { exOpen = false; renderCard(); }
   else if (e.target.closest("[data-ex-web]")) askWeb(s);
   else if (e.target.closest("[data-ex-make]")) makeExplain(s);
   else if (e.target.closest("[data-ex-cancel]")) { exPasting = null; renderCard(); }
@@ -798,7 +809,7 @@ $("card").addEventListener("click", async e => {
     const text = exDraft.trim();
     if (text.length < 20) { $("status").textContent = "ChatGPT の答えを貼り付けてから保存してください。"; return; }
     saveExplain(s, { display: text, model: "ChatGPT", at: Date.now() });
-    exPasting = null; exDraft = ""; revealed = true; renderCard();
+    exPasting = null; exDraft = ""; exOpen = true; renderCard();
     $("status").textContent = "解説を保存しました（「同期する」でほかの端末にも共有されます）。";
   }
   else if (e.target.closest("[data-ex-play]")) playExplain(s);
