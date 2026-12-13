@@ -221,21 +221,29 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
 
   // 1つ送る。通信を拒まれたら、小さい大きさ・別の送り方に切り替えてすぐ送り直す（待たない）。
   // いちばん小さい送り方でもだめなとき、Google 側の一時的なエラー（HTTP 5xx など）のときだけ、待ってやり直す
+  // 同時に何本も送るので、切り替えは「いま使っている送り方で失敗したとき」だけ1段下げる（重ねて下げすぎない）
+  let stopAll = null; // 1本が止まったら、ほかの本も新しく送り始めない
   async function sendPiece(makeBlob, makeName, makeSig, onProgress, note) {
     for (let waits = 0; ;) {
-      mode = MODES[mi];
-      const { blob, size } = await makeBlob(mode.size);
+      if (stopAll) throw stopAll;
+      const myMi = mi;
+      const m = MODES[myMi];
+      const { blob, size } = await makeBlob(m.size);
       try {
-        const id = await send(token, makeName(size), blob, { sig: await makeSig(size), via: mode.via, onProgress });
+        const id = await send(token, makeName(size), blob, { sig: await makeSig(size), via: m.via, onProgress });
         return { id, size };
       } catch (e) {
-        if (e.status === 401 || e.status === 403) throw e;
-        if (!e.status && mi < MODES.length - 1) {
-          const from = mode; mi++;
-          localStorage.setItem(MODE_KEY, JSON.stringify(MODES[mi]));
-          note?.(`${kb(from.size)}（${from.via}）では送れなかったので、${kb(MODES[mi].size)}（${MODES[mi].via}）に切り替えます`);
+        const rate = e.status === 429 || (e.status === 403 && /rate limit/i.test(e.message));
+        if ((e.status === 401 || e.status === 403) && !rate) throw e;
+        if (!e.status && myMi < MODES.length - 1) {
+          if (mi === myMi) {
+            mi++; mode = MODES[mi];
+            localStorage.setItem(MODE_KEY, JSON.stringify(mode));
+            note?.(`${kb(m.size)}（${m.via}）では送れなかったので、${kb(mode.size)}（${mode.via}）に切り替えます`);
+          }
           continue;
         }
+        if (rate) e.message = "Google への送信が多すぎたので、少し待ちます。";
         if (++waits > 4) { localStorage.removeItem(MODE_KEY); throw e; }
         const sec = [3, 8, 15, 30][waits - 1];
         note?.(`${e.message} ${sec}秒後にやり直します（${waits}/4）…`);
@@ -291,32 +299,60 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   // 切れ端の印は「グループ・位置・大きさ」で決める。どの大きさで送った切れ端も、次回そのまま使える
   const pieceSig = (g, off, size) => hash(`${g.gsig}|@${off}|${size}`);
   const total = groups.reduce((a, g) => a + g.size, 0);
-  let doneBytes = 0, sent = 0, reused = 0;
-  for (const g of groups) {
-    g.pieces = [];
+  let doneBytes = 0, sent = 0;
+  const inflight = new Map(); // 送っている途中の分（進み具合の表示用）
+  const show = what => {
+    const now = doneBytes + [...inflight.values()].reduce((a, b) => a + b, 0);
+    progress(`音声をアップロード中 ${mb(now)} / ${mb(total)}（${what}、${kb(mode.size)} ずつ・同時に${PARALLEL}本）`, now / total);
+  };
+
+  // グループの [from, to) を送る。返り値: [[id, size], ...]（並び順どおり）
+  async function sendRange(g, from, to) {
     const what = `レベル${g.level} ${g.kind === "en" ? "英語" : "日本語"}`;
-    for (let off = 0; off < g.size;) {
-      const rem = g.size - off;
+    const out = [];
+    for (let off = from; off < to;) {
+      const rem = to - off;
       // すでに送ってある切れ端を探す（前の版の印「グループ|大きさ|番号」も見る）
       let found = null;
       for (const s of SIZES) {
-        const sz = Math.min(s, rem);
+        const sz = Math.min(s, g.size - off);
+        if (sz > rem) continue;
         const id = done.get(await pieceSig(g, off, sz) + "#" + sz)
           || (off % s === 0 ? done.get(await hash(`${g.gsig}|${s}|${off / s + 1}`) + "#" + sz) : null);
         if (id) { found = [id, sz]; break; }
       }
-      if (found) { g.pieces.push(found); off += found[1]; doneBytes += found[1]; reused += found[1]; continue; }
-      const at = off;
+      if (found) { out.push(found); off += found[1]; doneBytes += found[1]; continue; }
+      const at = off, key = {};
       const r = await sendPiece(
         async s => { const size = Math.min(s, rem); return { blob: await readRange(g, at, size), size }; },
         size => `${PREFIX}${g.name}-${String(at).padStart(9, "0")}-${size / 1024}k.bin`,
         size => pieceSig(g, at, size),
-        k => progress(`音声をアップロード中 ${mb(doneBytes + k)} / ${mb(total)}（${what}、${kb(mode.size)} ずつ）`, (doneBytes + k) / total),
+        k => { inflight.set(key, k); show(what); },
         msg => progress(`${msg}（${what}）`));
-      g.pieces.push([r.id, r.size]); off += r.size; doneBytes += r.size; sent += r.size;
-      progress(`音声をアップロード中 ${mb(doneBytes)} / ${mb(total)}（${what}、${kb(mode.size)} ずつ）`, doneBytes / total);
+      inflight.delete(key);
+      out.push([r.id, r.size]); off += r.size; doneBytes += r.size; sent += r.size;
+      show(what);
+    }
+    return out;
+  }
+
+  // 送れる大きさ（調べたときの値）ごとに区切り、同時に PARALLEL 本ずつ送る。
+  // 途中で大きさが下がったら、その区切りの中をさらに小さく切って送る
+  const PARALLEL = 4;
+  const unit = mode.size;
+  const jobs = [];
+  for (const g of groups) { g.parts = []; for (let off = 0; off < g.size; off += unit) jobs.push({ g, from: off, to: Math.min(g.size, off + unit), k: g.parts.length, _: g.parts.push(null) }); }
+  let next = 0;
+  async function worker() {
+    while (next < jobs.length && !stopAll) {
+      const j = jobs[next++];
+      try { j.g.parts[j.k] = await sendRange(j.g, j.from, j.to); }
+      catch (e) { stopAll ||= e; }
     }
   }
+  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  if (stopAll) { const e = stopAll; if (!/送信中|フォルダ/.test(e.message)) e.message += `（${kb(mode.size)} ずつ送信中。もう一度押すと続きから進みます）`; throw e; }
+  for (const g of groups) g.pieces = g.parts.flat();
 
   progress("単語データをアップロード中…", 1);
   const rawData = new Blob([JSON.stringify(data)], { type: "application/json" });
