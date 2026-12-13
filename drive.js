@@ -41,8 +41,8 @@ async function api(url, token, options = {}) {
   const r = await fetch(url, { ...options, cache: "no-store", headers: { ...options.headers, Authorization: "Bearer " + token } });
   if (!r.ok) {
     if (r.status === 401) granted = null;
-    throw new Error(r.status === 401 ? "Googleの認証が切れました。もう一度押してください（済んだ分は続きから進みます）。"
-      : "Google Driveとの通信に失敗しました（HTTP " + r.status + "）。");
+    throw Object.assign(new Error(r.status === 401 ? "Googleの認証が切れました。もう一度押してください（済んだ分は続きから進みます）。"
+      : "Google Driveとの通信に失敗しました（HTTP " + r.status + "）。"), { status: r.status });
   }
   return r;
 }
@@ -52,7 +52,7 @@ async function listFiles(token) {
   let pageToken = "";
   do {
     const p = new URLSearchParams({ spaces: "appDataFolder", q: `name contains '${PREFIX}' and trashed = false`,
-      fields: "nextPageToken,files(id,name,size,createdTime)", pageSize: "1000", orderBy: "createdTime desc" });
+      fields: "nextPageToken,files(id,name,size,createdTime,appProperties)", pageSize: "1000", orderBy: "createdTime desc" });
     if (pageToken) p.set("pageToken", pageToken);
     const j = await (await api(API + "?" + p, token)).json();
     files.push(...j.files); pageToken = j.nextPageToken || "";
@@ -61,31 +61,53 @@ async function listFiles(token) {
 }
 
 async function latestManifest(token) {
-  const m = (await listFiles(token)).find(f => f.name === MANIFEST);
+  const m = (await retry(() => listFiles(token))).find(f => f.name === MANIFEST);
   if (!m) return null;
-  return { id: m.id, ...(await (await api(API + "/" + m.id + "?alt=media", token)).json()) };
+  return { id: m.id, ...(await retry(async () => (await api(API + "/" + m.id + "?alt=media", token)).json())) };
 }
 
-// 大きなファイルを再開可能アップロードで送る（進み具合つき）
-async function uploadBlob(token, name, blob, onProgress) {
+// ファイルを送る（進み具合つき）。appProperties.sig に中身の印を付けて、次回は同じものを送らずに済むようにする
+async function uploadBlob(token, name, blob, onProgress, sig = "") {
+  const meta = { name, parents: ["appDataFolder"] };
+  if (sig) meta.appProperties = { sig };
   const r = await api(UPLOAD + "?uploadType=resumable&fields=id", token, {
     method: "POST",
     headers: { "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Type": "application/octet-stream", "X-Upload-Content-Length": String(blob.size) },
-    body: JSON.stringify({ name, parents: ["appDataFolder"] })
+    body: JSON.stringify(meta)
   });
   const location = r.headers.get("Location");
   if (!location) throw new Error("アップロードを始められませんでした。");
   return new Promise((resolve, reject) => {
     const x = new XMLHttpRequest();
     x.open("PUT", location);
+    x.timeout = 120000; // 2分進まなければ切れたとみなす
     x.upload.onprogress = e => onProgress?.(e.loaded);
-    x.onload = () => x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText).id) : reject(new Error("アップロードに失敗しました（HTTP " + x.status + "）。"));
+    x.onload = () => x.status >= 200 && x.status < 300 ? resolve(JSON.parse(x.responseText).id) : reject(Object.assign(new Error("アップロードに失敗しました（HTTP " + x.status + "）。"), { status: x.status }));
     x.onerror = () => reject(new Error("アップロード中に通信が切れました。"));
+    x.ontimeout = () => reject(new Error("アップロードが進まなくなりました。"));
     x.send(blob);
   });
 }
 
+// 通信が切れたときは少し待って何回かやり直す（認証切れはやり直さない）
+async function retry(fn, onWait, tries = 5) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e) {
+      if (i >= tries || e.status === 401 || e.status === 403) throw e;
+      const sec = [3, 8, 15, 30][i - 1] || 30;
+      onWait?.(`${e instanceof TypeError ? "通信が切れました。" : e.message} ${sec}秒後にやり直します（${i}/${tries - 1}）…`);
+      await new Promise(r => setTimeout(r, sec * 1000));
+    }
+  }
+}
+
+async function hash(text) {
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(d)].slice(0, 20).map(b => b.toString(16).padStart(2, "0")).join("");
+}
+
 const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + "MB";
+const PACK_BYTES = 8 * 1048576; // 1パックの大きさの目安（通信が切れても失うのはこれだけ）
 
 // ================= PC → Drive =================
 // distFiles: dist フォルダの File 一覧、soundFiles: Sounds フォルダの File 一覧
@@ -106,38 +128,49 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   for (const [kind, map] of [["en", en], ["ja", ja]]) for (const f of level[kind].keys()) if (!map.has(f)) missing.push(f);
   if (missing.length) throw new Error(`選んだフォルダに無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。dist と Sounds のフォルダを選んでください。`);
 
-  // パックを組み立てる（中身はファイルをつなげただけ。場所は manifest に書く）
+  // パックを組み立てる（レベル×英/日 ごとに、約8MBずつ。中身はファイルをつなげただけ。場所は manifest に書く）
   const packs = [];
   for (let lv = 1; lv <= 12; lv++) for (const kind of ["en", "ja"]) {
     const names = [...level[kind]].filter(([, l]) => l === lv).map(([n]) => n).sort();
-    if (!names.length) continue;
     const src = kind === "en" ? en : ja;
-    let off = 0; const files = [], blobs = [];
-    for (const n of names) { const f = src.get(n); files.push([n, off, f.size]); off += f.size; blobs.push(f); }
-    const name = `${PREFIX}L${String(lv).padStart(2, "0")}-${kind}.bin`;
-    packs.push({ name, level: lv, kind, size: off, files, sig: files.map(f => f[0] + ":" + f[2]).join("|"), blob: new Blob(blobs) });
+    let cur = null;
+    for (const n of names) {
+      const f = src.get(n);
+      if (!cur || (cur.size > 0 && cur.size + f.size > PACK_BYTES)) {
+        cur = { level: lv, kind, size: 0, files: [], blobs: [] };
+        cur.name = `${PREFIX}L${String(lv).padStart(2, "0")}-${kind}-${String(packs.filter(p => p.level === lv && p.kind === kind).length + 1).padStart(3, "0")}.bin`;
+        packs.push(cur);
+      }
+      cur.files.push([n, cur.size, f.size]); cur.size += f.size; cur.blobs.push(f);
+    }
   }
+  for (const p of packs) { p.sig = await hash(p.name + "|" + p.files.map(f => f[0] + ":" + f[2]).join("|")); p.blob = new Blob(p.blobs); delete p.blobs; }
 
-  const old = await latestManifest(token);
-  const oldBySig = new Map((old?.packs || []).map(p => [p.name + "#" + p.sig, p.id]));
-  const total = packs.reduce((a, p) => a + (oldBySig.has(p.name + "#" + p.sig) ? 0 : p.size), 0);
-  let sent = 0;
-  for (const p of packs) {
-    const reuse = oldBySig.get(p.name + "#" + p.sig);
-    if (reuse) { p.id = reuse; continue; } // 中身が同じパックは送り直さない
-    p.id = await uploadBlob(token, p.name, p.blob, n => progress(`音声をアップロード中 ${p.name}  ${mb(sent + n)} / ${mb(total)}`, (sent + n) / total));
+  // 前回までに送り終えたパック（途中で止まった回の分も含む）は送らない
+  const existing = await retry(() => listFiles(token), msg => progress(msg));
+  const done = new Map();
+  for (const f of existing) if (f.appProperties?.sig) done.set(f.name + "#" + f.appProperties.sig + "#" + f.size, f.id);
+  const todo = packs.filter(p => !(p.id = done.get(p.name + "#" + p.sig + "#" + p.size)));
+  const total = todo.reduce((a, p) => a + p.size, 0);
+  let sent = 0, n = 0;
+  for (const p of todo) {
+    n++;
+    const label = `音声をアップロード中 ${n}/${todo.length}（レベル${p.level} ${p.kind === "en" ? "英語" : "日本語"}）`;
+    p.id = await retry(
+      () => uploadBlob(token, p.name, p.blob, k => progress(`${label}  ${mb(sent + k)} / ${mb(total)}`, (sent + k) / total), p.sig),
+      msg => progress(msg));
     sent += p.size;
   }
   progress("単語データをアップロード中…", 1);
   const dataBlob = new Blob([JSON.stringify(data)], { type: "application/json" });
-  const dataId = await uploadBlob(token, PREFIX + "data.json", dataBlob);
+  const dataId = await retry(() => uploadBlob(token, PREFIX + "data.json", dataBlob), msg => progress(msg));
   const manifest = {
     version: 1, built: data.built, uploaded: new Date().toISOString(),
     words: data.words.length, sentences: data.sentences.length,
     data: { id: dataId, size: dataBlob.size },
     packs: packs.map(({ blob, ...p }) => p)
   };
-  const manifestId = await uploadBlob(token, MANIFEST, new Blob([JSON.stringify(manifest)], { type: "application/json" }));
+  const manifestId = await retry(() => uploadBlob(token, MANIFEST, new Blob([JSON.stringify(manifest)], { type: "application/json" })), msg => progress(msg));
 
   // 使わなくなった古いファイルを消す
   const keep = new Set([manifestId, dataId, ...packs.map(p => p.id)]);
@@ -158,11 +191,14 @@ export async function downloadToDevice(token, progress, levels = null) {
   if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
   const cache = await caches.open(STORE);
   const prev = deviceState();
-  const state = { built: m.built, uploaded: m.uploaded, packs: prev?.uploaded === m.uploaded ? (prev.packs || {}) : (prev?.packs || {}) };
+  // 取り込み済みの記録は、今の manifest にある同じパックの分だけ残す
+  const ids = new Map(m.packs.map(p => [p.name, p.id]));
+  const packsDone = Object.fromEntries(Object.entries(prev?.packs || {}).filter(([name, p]) => ids.get(name) === p.id));
+  const state = { built: m.built, uploaded: m.uploaded, packs: packsDone };
 
   progress("単語データをダウンロード中…", 0);
-  const dr = await api(API + "/" + m.data.id + "?alt=media", token);
-  await cache.put(dataKey, new Response(await dr.blob(), { headers: { "Content-Type": "application/json" } }));
+  const dblob = await retry(async () => (await api(API + "/" + m.data.id + "?alt=media", token)).blob(), msg => progress(msg));
+  await cache.put(dataKey, new Response(dblob, { headers: { "Content-Type": "application/json" } }));
   state.data = m.data.id;
   localStorage.setItem(STATE_KEY, JSON.stringify(state));
 
@@ -170,18 +206,24 @@ export async function downloadToDevice(token, progress, levels = null) {
   const todo = want.filter(p => state.packs[p.name]?.id !== p.id);
   const total = todo.reduce((a, p) => a + p.size, 0);
   let got = 0;
+  let n = 0;
   for (const p of todo) {
-    const r = await api(API + "/" + p.id + "?alt=media", token);
-    const buf = new Uint8Array(p.size);
-    const reader = r.body.getReader();
-    let off = 0;
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buf.set(value, off); off += value.length;
-      progress(`音声をダウンロード中 レベル${p.level}（${p.kind === "en" ? "英語" : "日本語"}）  ${mb(got + off)} / ${mb(total)}`, (got + off) / total);
-    }
-    if (off !== p.size) throw new Error("ダウンロードが途中で切れました。もう一度押すと続きから進みます。");
+    n++;
+    const buf = await retry(async () => {
+      const r = await api(API + "/" + p.id + "?alt=media", token);
+      const buf = new Uint8Array(p.size);
+      const reader = r.body.getReader();
+      let off = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (off + value.length > p.size) throw new Error("ダウンロードしたデータの大きさが合いません。");
+        buf.set(value, off); off += value.length;
+        progress(`音声をダウンロード中 ${n}/${todo.length}（レベル${p.level} ${p.kind === "en" ? "英語" : "日本語"}）  ${mb(got + off)} / ${mb(total)}`, (got + off) / total);
+      }
+      if (off !== p.size) throw new Error("ダウンロードが途中で切れました。");
+      return buf;
+    }, msg => progress(msg));
     const type = p.kind === "en" ? "audio/mpeg" : "audio/mp4";
     for (const [name, o, size] of p.files) {
       await cache.put(audioKey(name, p.kind), new Response(new Blob([buf.subarray(o, o + size)], { type }), { headers: { "Content-Type": type } }));

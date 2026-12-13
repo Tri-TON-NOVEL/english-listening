@@ -2,7 +2,7 @@
 // ネットにつながっていれば最新を取りに行き、つながらなければ保存したものを使う（ネットワーク優先）。
 // 書籍データ（単語データ・音声）はここでは扱わない（Drive 連携で端末に保存する）。
 // ファイルを変えたら CACHE の番号を上げる。
-const CACHE = "uew-app-v3";
+const CACHE = "uew-app-v4";
 const FILES = ["./", "index.html", "style.css", "app.js", "player.js", "data.js", "text.js", "drive.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
