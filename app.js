@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v36"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v37"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -161,7 +161,7 @@ function checkButton(item) {
   const k = keyOf(item), r = getRec(k);
   const rec = r && (r.c || r.x) ? `<span class="rec" title="最後にテスト: ${lastTest(r)}">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
   const n = plays(k);
-  return `<span class="rec" title="${r?.pt && n ? "最後に聞いた: " + when(r.pt) : ""}">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button><button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
+  return `<span class="rec" title="${r?.pt && n ? "最後に聞いた: " + when(r.pt) : ""}">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button>${testing() ? "" : `<button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`}`; // テストでは下のボタンの並びにある
 }
 
 // テストの問題カード
