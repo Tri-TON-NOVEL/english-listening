@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#e8784a">
+<title>究極の英単語 リスニング</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-mode="sentence" id="tab-sentence">例文</button>
+    <button role="tab" data-mode="word" id="tab-word">単語</button>
+  </nav>
+  <button class="icon" id="open-data" aria-label="データ（Google Drive）">データ</button>
+  <button class="icon" id="open-range" aria-label="範囲を選ぶ">範囲</button>
+  <button class="icon" id="open-settings" aria-label="設定">設定</button>
+</header>
+
+<section class="range-summary" id="range-summary"></section>
+
+<main id="card" class="card" aria-live="polite"></main>
+
+<section class="position">
+  <span id="pos-label"></span>
+  <input type="range" id="pos-slider" min="0" max="0" value="0" aria-label="位置">
+</section>
+
+<footer class="controls">
+  <div class="quick">
+    <div class="seg" id="read-mode" role="radiogroup" aria-label="読み上げ方">
+      <button data-v="both">英→日</button><button data-v="en">英のみ</button><button data-v="ja">日のみ</button>
+    </div>
+    <label class="speed">英 <output id="en-rate-out"></output>
+      <input type="range" id="en-rate" min="0.5" max="3" step="0.1">
+    </label>
+  </div>
+  <div class="transport">
+    <button id="prev" aria-label="前へ">⏮</button>
+    <button id="play" class="play" aria-label="再生">▶</button>
+    <button id="next" aria-label="次へ">⏭</button>
+  </div>
+  <div class="status" id="status"></div>
+</footer>
+
+<!-- 範囲 -->
+<dialog id="range-dialog">
+  <form method="dialog">
+    <h2>範囲</h2>
+    <label>レベル
+      <select id="r-level"><option value="">すべて</option></select>
+    </label>
+    <div class="row">
+      <label>番号 <input type="number" id="r-from" min="1" max="12000" inputmode="numeric"></label>
+      <span>〜</span>
+      <label><input type="number" id="r-to" min="1" max="12000" inputmode="numeric"></label>
+    </div>
+    <label class="only-sentence">カテゴリ
+      <select id="r-category"><option value="">すべて</option></select>
+    </label>
+    <label class="only-word"><input type="checkbox" id="r-toeic"> TOEIC頻出の単語だけ</label>
+    <label class="only-word"><input type="checkbox" id="r-ps"> 例文（PS）の単語だけ</label>
+    <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
+    <p class="hint" id="r-count"></p>
+    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<!-- 設定 -->
+<dialog id="settings-dialog">
+  <form method="dialog">
+    <h2>設定</h2>
+    <fieldset>
+      <legend>速さ</legend>
+      <label>英語の速さ <output id="s-en-rate-out"></output><input type="range" id="s-en-rate" min="0.5" max="3" step="0.1"></label>
+      <label>日本語の速さ <output id="s-ja-rate-out"></output><input type="range" id="s-ja-rate" min="0.5" max="3" step="0.1"></label>
+    </fieldset>
+    <fieldset>
+      <legend>間（秒）</legend>
+      <label>英語と日本語の間 <input type="number" id="s-gap" min="0" max="60" step="0.5" inputmode="decimal"></label>
+      <label>次の項目までの間 <input type="number" id="s-interval" min="0" max="120" step="0.5" inputmode="decimal"></label>
+    </fieldset>
+    <fieldset>
+      <legend>再生</legend>
+      <label>1項目の繰り返し <input type="number" id="s-repeat" min="1" max="10" step="1" inputmode="numeric"></label>
+      <label><input type="checkbox" id="s-continuous"> 次の項目へ自動で進む（連続再生）</label>
+      <label><input type="checkbox" id="s-loop"> 最後まで行ったら最初に戻る</label>
+      <label>例文の英語音声
+        <select id="s-take"><option value="1">1回目の読み上げ</option><option value="2">2回目の読み上げ</option></select>
+      </label>
+      <label>単語の日本語
+        <select id="s-ja-scope"><option value="first">最初の意味だけ</option><option value="all">すべての意味</option></select>
+      </label>
+    </fieldset>
+    <fieldset>
+      <legend>表示</legend>
+      <label>日本語の表示
+        <select id="s-ja-display"><option value="always">いつも表示</option><option value="tap">タップで表示</option><option value="hide">表示しない</option></select>
+      </label>
+      <label><input type="checkbox" id="s-bold"> 例文の見出し語を太字にする</label>
+    </fieldset>
+    <p class="hint">日本語はPCで作った音声（dist/ja）を使います。</p>
+    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<!-- データ（Google Drive） -->
+<dialog id="data-dialog">
+  <form method="dialog">
+    <h2>データ（Google Drive）</h2>
+    <p class="hint">単語・例文・音声は、あなたの Google Drive のアプリ専用領域にだけ置きます（Drive の一覧には出ません）。</p>
+    <fieldset>
+      <legend>この端末</legend>
+      <p id="d-device" class="hint"></p>
+      <label>取り込むレベル
+        <select id="d-levels">
+          <option value="">すべて（約1.1GB）</option>
+          <option value="1-3">レベル1〜3（第1巻）</option>
+          <option value="4-6">レベル4〜6（第2巻）</option>
+          <option value="7-9">レベル7〜9（第3巻）</option>
+          <option value="10-12">レベル10〜12（第4巻）</option>
+        </select>
+      </label>
+      <button type="button" id="d-download" class="primary">Google Drive から取り込む</button>
+      <progress id="d-progress" max="1" value="0" hidden></progress>
+      <p id="d-status" class="hint" aria-live="polite"></p>
+    </fieldset>
+    <fieldset id="d-upload-box">
+      <legend>PC から Google Drive へ保存</legend>
+      <p class="hint">PC で作った <b>dist</b> フォルダと、本の音声の <b>Sounds</b> フォルダを選んで保存します（Chrome / Edge）。</p>
+      <label>dist フォルダ <input type="file" id="d-dist" webkitdirectory multiple></label>
+      <label>Sounds フォルダ <input type="file" id="d-sounds" webkitdirectory multiple></label>
+      <button type="button" id="d-upload">Google Drive に保存</button>
+    </fieldset>
+    <fieldset>
+      <legend>Google の設定</legend>
+      <label>OAuth クライアント ID <input type="text" id="d-client" autocomplete="off" spellcheck="false" placeholder="xxxx.apps.googleusercontent.com"></label>
+      <p class="hint">Google Cloud の「ウェブ アプリケーション」の OAuth クライアント ID（暗記カードと同じものを使えます）。</p>
+    </fieldset>
+    <div class="buttons spread">
+      <button type="button" id="d-clear" class="danger">この端末のデータを消す</button>
+      <button value="ok" class="primary">閉じる</button>
+    </div>
+  </form>
+</dialog>
+
+<script src="https://accounts.google.com/gsi/client" async></script>
+<script type="module" src="app.js"></script>
+</body>
+</html>
