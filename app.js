@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v31"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v32"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -493,6 +493,23 @@ $("play").onclick = () => player.toggle();
 $("prev").onclick = () => player.go(-1);
 $("next").onclick = () => player.go(1);
 $("pos-slider").oninput = e => player.jump(+e.target.value);
+// レベルの先頭へ・次のレベルへ（今の範囲の中で。範囲がひとつのレベルなら、範囲を次のレベルに変える）
+const levelOf = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
+$("lv-top").onclick = () => {
+  const items = player.items, cur = player.current; if (!cur) return;
+  const lv = levelOf(cur); let i = player.index;
+  while (i > 0 && levelOf(items[i - 1]) === lv) i--;
+  if (i !== player.index) player.jump(i);
+  $("status").textContent = `レベル${lv} の先頭です。`;
+};
+$("lv-next").onclick = () => {
+  const items = player.items, cur = player.current; if (!cur) return;
+  const lv = levelOf(cur), i = items.findIndex((it, j) => j > player.index && levelOf(it) > lv);
+  if (i >= 0) { player.jump(i); $("status").textContent = `レベル${levelOf(items[i])} の先頭です。`; return; }
+  const f = ui[ui.mode];
+  if (f.level && +f.level < 12) { player.stop(); f.level = String(+f.level + 1); f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.level} にしました。`; return; }
+  $("status").textContent = "この範囲に、次のレベルはありません。";
+};
 $("en-rate").oninput = e => { settings.enRate = +e.target.value; saveSettings(); renderControls(); syncSettingsForm(); };
 $("en-rate").onchange = () => player.settingsChanged();
 $("read-mode").onclick = e => { const v = e.target.dataset?.v; if (v && v !== settings.readMode) { settings.readMode = v; saveSettings(); renderControls(); player.settingsChanged(); } };
