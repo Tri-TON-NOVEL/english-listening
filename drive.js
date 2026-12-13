@@ -157,16 +157,6 @@ async function hash(text) {
 const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + "MB";
 const kb = n => n >= 1048576 ? (n / 1048576) + "MB" : (n / 1024) + "KB";
 
-// 小さなファイル（単語データ・manifest）を、送れる大きさに切って送る。返り値: [[id, size], ...]
-async function putSmall(token, name, blob, mode, progress) {
-  const pieces = [];
-  for (let off = 0, i = 1; off < blob.size; off += mode.size, i++) {
-    const part = blob.slice(off, off + mode.size);
-    const id = await retry(() => send(token, `${name}.${String(i).padStart(3, "0")}`, part, { via: mode.via }), msg => progress?.(msg));
-    pieces.push([id, part.size]);
-  }
-  return pieces;
-}
 async function getPieces(token, pieces, onBytes = null) {
   const total = pieces.reduce((a, p) => a + p[1], 0);
   const buf = new Uint8Array(total);
@@ -222,12 +212,49 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   for (const [kind, map] of [["en", en], ["ja", ja]]) for (const f of level[kind].keys()) if (!map.has(f)) missing.push(f);
   if (missing.length) throw new Error(`選んだフォルダに無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。dist と Sounds のフォルダを選んでください。`);
 
-  // 送れる大きさを確かめる（前回通った大きさから）
+  // 送り方の候補（大きい順。同じ大きさなら xhr → fetch）。拒まれたら待たずに次の候補へ下げる
+  const MODES = SIZES.flatMap(size => [{ size, via: "xhr" }, { size, via: "fetch" }]);
   progress("送れる大きさを確かめています…");
   let saved = null; try { saved = JSON.parse(localStorage.getItem(MODE_KEY) || "null"); } catch {}
-  const mode = await findSendMode(token, null, saved?.size || SIZES[0]);
+  let mode = await findSendMode(token, null, saved?.size || SIZES[0]);
+  let mi = Math.max(0, MODES.findIndex(m => m.size === mode.size && m.via === mode.via));
 
-  // レベル×英/日 ごとに、ファイルをつなげたもの（グループ）を作り、mode.size ごとに切る
+  // 1つ送る。通信を拒まれたら、小さい大きさ・別の送り方に切り替えてすぐ送り直す（待たない）。
+  // いちばん小さい送り方でもだめなとき、Google 側の一時的なエラー（HTTP 5xx など）のときだけ、待ってやり直す
+  async function sendPiece(makeBlob, makeName, makeSig, onProgress, note) {
+    for (let waits = 0; ;) {
+      mode = MODES[mi];
+      const { blob, size } = await makeBlob(mode.size);
+      try {
+        const id = await send(token, makeName(size), blob, { sig: await makeSig(size), via: mode.via, onProgress });
+        return { id, size };
+      } catch (e) {
+        if (e.status === 401 || e.status === 403) throw e;
+        if (!e.status && mi < MODES.length - 1) {
+          const from = mode; mi++;
+          localStorage.setItem(MODE_KEY, JSON.stringify(MODES[mi]));
+          note?.(`${kb(from.size)}（${from.via}）では送れなかったので、${kb(MODES[mi].size)}（${MODES[mi].via}）に切り替えます`);
+          continue;
+        }
+        if (++waits > 4) { localStorage.removeItem(MODE_KEY); throw e; }
+        const sec = [3, 8, 15, 30][waits - 1];
+        note?.(`${e.message} ${sec}秒後にやり直します（${waits}/4）…`);
+        await new Promise(r => setTimeout(r, sec * 1000));
+      }
+    }
+  }
+  // 小さなファイル（単語データ・manifest）を、送れる大きさに切って送る。返り値: [[id, size], ...]
+  async function putSmall(name, blob) {
+    const pieces = [];
+    for (let off = 0, i = 1; off < blob.size; i++) {
+      const r = await sendPiece(async s => { const size = Math.min(s, blob.size - off); return { blob: blob.slice(off, off + size), size }; },
+        () => `${name}.${String(i).padStart(3, "0")}`, async () => "", null, msg => progress(msg));
+      pieces.push([r.id, r.size]); off += r.size;
+    }
+    return pieces;
+  }
+
+  // レベル×英/日 ごとに、ファイルをつなげたもの（グループ）を作り、送れる大きさごとに切って送る
   const groups = [];
   for (let lv = 1; lv <= 12; lv++) for (const kind of ["en", "ja"]) {
     const names = [...level[kind]].filter(([, l]) => l === lv).map(([n]) => n).sort();
@@ -245,53 +272,57 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   const done = new Map();
   for (const f of existing) if (f.appProperties?.sig) done.set(f.appProperties.sig + "#" + f.size, f.id);
 
-  const plan = [];
-  for (const g of groups) {
-    g.pieces = [];
-    for (let off = 0, i = 1; off < g.size; off += mode.size, i++) {
-      const size = Math.min(mode.size, g.size - off);
-      const sig = await hash(`${g.gsig}|${mode.size}|${i}`);
-      const piece = [done.get(sig + "#" + size) || null, size];
-      g.pieces.push(piece);
-      if (!piece[0]) plan.push({ g, piece, off, size, sig, i });
-    }
-  }
-  const total = plan.reduce((a, p) => a + p.size, 0);
-  let sent = 0, n = 0;
-  for (const p of plan) {
-    n++;
-    const where = `${n}/${plan.length}（レベル${p.g.level} ${p.g.kind === "en" ? "英語" : "日本語"}）`;
-    // この切れ端にかかるファイルの部分を読む（読めなければ、どのファイルかを示して止める）
+  // グループの off から size バイトを読む（読めなければ、どのファイルかを示して止める）
+  async function readRange(g, off, size) {
     const parts = [];
-    for (let k = 0; k < p.g.files.length; k++) {
-      const [fname, fo, fs] = p.g.files[k];
-      const a = Math.max(p.off, fo), b = Math.min(p.off + p.size, fo + fs);
+    for (let k = 0; k < g.files.length; k++) {
+      const [fname, fo, fs] = g.files[k];
+      const a = Math.max(off, fo), b = Math.min(off + size, fo + fs);
       if (a >= b) continue;
-      const f = p.g.src[k];
+      const f = g.src[k];
       try { parts.push(await f.slice(a - fo, b - fo).arrayBuffer()); }
       catch (e) { throw new Error(`ファイルを読めません：${f.webkitRelativePath || fname}（${e.name}）。フォルダを選び直してください。`); }
     }
     const blob = new Blob(parts);
-    if (blob.size !== p.size) throw new Error(`ファイルの大きさが変わっています（${p.g.name}）。フォルダを選び直してください。`);
-    try {
-      p.piece[0] = await retry(
-        () => send(token, `${PREFIX}${p.g.name}-${mode.size / 1024}k-${String(p.i).padStart(4, "0")}.bin`, blob,
-          { sig: p.sig, via: mode.via, onProgress: k => progress(`音声をアップロード中 ${where}  ${mb(sent + k)} / ${mb(total)}`, (sent + k) / total) }),
-        msg => progress(`${msg}（${where}）`));
-    } catch (e) {
-      localStorage.removeItem(MODE_KEY); // 次に押したときは大きさを確かめ直す
-      e.message += `（${where}、${kb(mode.size)} ずつ送信中）`;
-      throw e;
+    if (blob.size !== size) throw new Error(`ファイルの大きさが変わっています（${g.name}）。フォルダを選び直してください。`);
+    return blob;
+  }
+
+  // 切れ端の印は「グループ・位置・大きさ」で決める。どの大きさで送った切れ端も、次回そのまま使える
+  const pieceSig = (g, off, size) => hash(`${g.gsig}|@${off}|${size}`);
+  const total = groups.reduce((a, g) => a + g.size, 0);
+  let doneBytes = 0, sent = 0, reused = 0;
+  for (const g of groups) {
+    g.pieces = [];
+    const what = `レベル${g.level} ${g.kind === "en" ? "英語" : "日本語"}`;
+    for (let off = 0; off < g.size;) {
+      const rem = g.size - off;
+      // すでに送ってある切れ端を探す（前の版の印「グループ|大きさ|番号」も見る）
+      let found = null;
+      for (const s of SIZES) {
+        const sz = Math.min(s, rem);
+        const id = done.get(await pieceSig(g, off, sz) + "#" + sz)
+          || (off % s === 0 ? done.get(await hash(`${g.gsig}|${s}|${off / s + 1}`) + "#" + sz) : null);
+        if (id) { found = [id, sz]; break; }
+      }
+      if (found) { g.pieces.push(found); off += found[1]; doneBytes += found[1]; reused += found[1]; continue; }
+      const at = off;
+      const r = await sendPiece(
+        async s => { const size = Math.min(s, rem); return { blob: await readRange(g, at, size), size }; },
+        size => `${PREFIX}${g.name}-${String(at).padStart(9, "0")}-${size / 1024}k.bin`,
+        size => pieceSig(g, at, size),
+        k => progress(`音声をアップロード中 ${mb(doneBytes + k)} / ${mb(total)}（${what}、${kb(mode.size)} ずつ）`, (doneBytes + k) / total),
+        msg => progress(`${msg}（${what}）`));
+      g.pieces.push([r.id, r.size]); off += r.size; doneBytes += r.size; sent += r.size;
+      progress(`音声をアップロード中 ${mb(doneBytes)} / ${mb(total)}（${what}、${kb(mode.size)} ずつ）`, doneBytes / total);
     }
-    sent += p.size;
-    progress(`音声をアップロード中 ${where}  ${mb(sent)} / ${mb(total)}`, sent / total);
   }
 
   progress("単語データをアップロード中…", 1);
   const rawData = new Blob([JSON.stringify(data)], { type: "application/json" });
   const zipped = await gzip(rawData);
   const dataBlob = zipped || rawData;
-  const dataPieces = await putSmall(token, PREFIX + "data", dataBlob, mode, progress);
+  const dataPieces = await putSmall(PREFIX + "data", dataBlob);
 
   const packs = [];
   for (const g of groups) packs.push({ name: g.name, level: g.level, kind: g.kind, size: g.size, files: g.files,
@@ -304,8 +335,9 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   };
   // manifest 本体は大きいので圧縮して切り、目印ファイルにはその場所だけを書く
   const mz = await gzip(new Blob([JSON.stringify(manifest)]));
-  const mPieces = await putSmall(token, PREFIX + "manifest-body", mz, mode, progress);
-  const pointerId = await retry(() => send(token, MANIFEST, new Blob([JSON.stringify({ pointer: true, pieces: mPieces, uploaded: manifest.uploaded })]), { via: mode.via }), msg => progress(msg));
+  const mPieces = await putSmall(PREFIX + "manifest-body", mz);
+  const pointer = new Blob([JSON.stringify({ pointer: true, pieces: mPieces, uploaded: manifest.uploaded })]);
+  const pointerId = (await sendPiece(async () => ({ blob: pointer, size: pointer.size }), () => MANIFEST, async () => "", null, msg => progress(msg))).id;
 
   // 使わなくなった古いファイルを消す
   progress("古いファイルを片付けています…", 1);
