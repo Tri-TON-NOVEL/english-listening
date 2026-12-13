@@ -216,13 +216,15 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   const MODES = SIZES.flatMap(size => [{ size, via: "xhr" }, { size, via: "fetch" }]);
   progress("送れる大きさを確かめています…");
   let saved = null; try { saved = JSON.parse(localStorage.getItem(MODE_KEY) || "null"); } catch {}
-  let mode = await findSendMode(token, null, saved?.size || SIZES[0]);
+  let mode = await findSendMode(token, null); // 毎回 4MB から確かめる（前に下がった大きさのままにしない）
   let mi = Math.max(0, MODES.findIndex(m => m.size === mode.size && m.via === mode.via));
 
   // 1つ送る。通信を拒まれたら、小さい大きさ・別の送り方に切り替えてすぐ送り直す（待たない）。
   // いちばん小さい送り方でもだめなとき、Google 側の一時的なエラー（HTTP 5xx など）のときだけ、待ってやり直す
   // 同時に何本も送るので、切り替えは「いま使っている送り方で失敗したとき」だけ1段下げる（重ねて下げすぎない）
   let stopAll = null; // 1本が止まったら、ほかの本も新しく送り始めない
+  const top = mi;     // 試し送りで通った送り方（これより上には上げない）
+  let fails = 0, oks = 0, upAfter = 20, raised = false;
   async function sendPiece(makeBlob, makeName, makeSig, onProgress, note) {
     for (let waits = 0; ;) {
       if (stopAll) throw stopAll;
@@ -231,17 +233,27 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
       const { blob, size } = await makeBlob(m.size);
       try {
         const id = await send(token, makeName(size), blob, { sig: await makeSig(size), via: m.via, onProgress });
+        if (mi === myMi) {
+          fails = 0; raised = false;
+          // 小さい送り方で順調に続いたら、1段上げて試す（たまたまの切断で下がったままにしない）
+          if (++oks >= upAfter && mi > top) { oks = 0; raised = true; mi--; mode = MODES[mi]; note?.(`順調なので ${kb(mode.size)}（${mode.via}）に戻して試します`); }
+        }
         return { id, size };
       } catch (e) {
         const rate = e.status === 429 || (e.status === 403 && /rate limit/i.test(e.message));
         if ((e.status === 401 || e.status === 403) && !rate) throw e;
-        if (!e.status && myMi < MODES.length - 1) {
+        if (!e.status) {
+          // 1回切れただけでは下げない（たまたまの切断のことが多い）。同じ送り方で続けて3回切れたら1段下げる
           if (mi === myMi) {
-            mi++; mode = MODES[mi];
-            localStorage.setItem(MODE_KEY, JSON.stringify(mode));
-            note?.(`${kb(m.size)}（${m.via}）では送れなかったので、${kb(mode.size)}（${mode.via}）に切り替えます`);
+            fails++; oks = 0;
+            if (fails >= 3 && myMi < MODES.length - 1) {
+              if (raised) upAfter *= 2; // 上げてすぐだめだったなら、次に上げるまでの間を長くする
+              raised = false; fails = 0; mi++; mode = MODES[mi];
+              note?.(`${kb(m.size)}（${m.via}）が続けて切れたので、${kb(mode.size)}（${mode.via}）に切り替えます`);
+              continue;
+            }
           }
-          continue;
+          if (fails < 3) { await new Promise(r => setTimeout(r, 1000)); continue; } // すぐ（1秒後）同じ送り方でやり直す
         }
         if (rate) e.message = "Google への送信が多すぎたので、少し待ちます。";
         if (++waits > 4) { localStorage.removeItem(MODE_KEY); throw e; }
