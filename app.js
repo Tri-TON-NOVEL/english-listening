@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v70"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v71"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -256,6 +256,7 @@ function renderCard() {
   if (!item) { card.innerHTML = `<p class="empty">この範囲には項目がありません。「範囲」を変えてください。</p>`; renderPosition(); return; }
   const focused = ["err-note", "ex-draft", "dict-input"].includes(document.activeElement?.id) ? document.activeElement.id : null; // 書いている途中の欄は、描き直しても書き続けられるように
   card.innerHTML = testing() ? renderTest(item) : item.kind === "sentence" ? renderSentence(item.s) : renderWord(item.w);
+  card.querySelector(".meta")?.insertAdjacentHTML("afterbegin", `<span id="pos-label" class="pos-frac" title="範囲の中で何番目か"></span>`); // 左端：範囲の中の位置（分母の位置は固定）
   card.querySelector(".meta")?.insertAdjacentHTML("beforeend", checkButton(item));
   card.querySelector(".meta")?.insertAdjacentHTML("afterend", errBlock(item));
   if (focused && $(focused)) { const el = $(focused); el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); }
@@ -304,7 +305,7 @@ function renderPosition() {
   const n = player.items.length;
   preparePos();
   $("pos-slider").value = posAll[player.index] ?? 0;
-  $("pos-label").textContent = n ? `${player.index + 1}/${n}` : "0/0";
+  const lb = $("pos-label"); if (lb) lb.innerHTML = n ? `${player.index + 1}<span class="den">/${n}</span>` : "0/0";
 }
 
 function renderSummary() {
