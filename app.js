@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v62"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v63"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -259,24 +259,41 @@ function renderCard() {
   updateMediaSession(item);
 }
 
-// 位置バーに、レベルの区切りの縦棒（Lv1 | Lv2 | … | Lv12）。並びが変わったときだけ作り直す
-let ticksFor = null;
-function renderLvTicks() {
-  const items = player.items, n = items.length;
-  if (ticksFor === items && ticksFor?.length === n) return; ticksFor = items;
-  const lv = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
-  const marks = [];
-  for (let i = 1; i < n; i++) if (lv(items[i]) !== lv(items[i - 1])) marks.push([i, lv(items[i])]);
-  // シャッフルなどでレベルが混ざっているときは描かない
-  $("lv-ticks").innerHTML = n < 2 || marks.length > 20 ? "" : marks.map(([i, l]) =>
-    `<i style="left:calc(8px + (100% - 16px) * ${(i - 0.5) / (n - 1)})" title="Lv${l} から"></i>`).join("");
+// ---- 位置バー：全体（例文 2199／単語 12000）の上で、今の「範囲」を濃く、ほかを淡く。レベルの区切りに縦棒 ----
+//   バーの目盛りは全体の番号。範囲の外をさわったら、いちばん近い範囲内の項目へ
+let posFor = null, posAll = [], posSorted = [];
+const fullList = () => ui.mode === "sentence" ? data.sentences : data.words;
+function preparePos() {
+  const items = player.items;
+  if (posFor === items && posFor.length === posSorted.length) return; posFor = items;
+  const all = fullList(), at = new Map(all.map((x, i) => [x, i]));
+  posAll = items.map(it => at.get(it.kind === "sentence" ? it.s : it.w) ?? 0); // 範囲の i 番目 → 全体の番号
+  posSorted = posAll.map((g, i) => [g, i]).sort((p, q) => p[0] - q[0]);
+  const N = all.length, x = g => `calc(9px + (100% - 18px) * ${N > 1 ? g / (N - 1) : 0})`;
+  const lv = it => it.from ? Math.ceil(it.from / 1000) : it.level; // 例文は番号から、単語はそのまま
+  const ticks = [];
+  for (let i = 1; i < N; i++) if (lv(all[i]) !== lv(all[i - 1])) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}" title="Lv${lv(all[i])} から"></i>`);
+  // 範囲に入っている所を、続いている塊ごとに濃く塗る
+  const segs = []; let s = null, prev = -2;
+  for (const [g] of posSorted) { if (g !== prev + 1) { if (s !== null) segs.push([s, prev]); s = g; } prev = g; }
+  if (s !== null) segs.push([s, prev]);
+  const seg = ([p, q]) => `<b style="left:${x(p - 0.5)};width:calc((100% - 18px) * ${N > 1 ? (q - p + 1) / (N - 1) : 1})"></b>`;
+  $("lv-ticks").innerHTML = `<span class="bar"></span>${segs.map(seg).join("")}${ticks.join("")}`;
+  $("pos-slider").max = Math.max(0, N - 1);
+}
+// 全体の番号 g に、いちばん近い範囲内の項目（範囲での位置）
+function nearestInRange(g) {
+  if (!posSorted.length) return 0;
+  let lo = 0, hi = posSorted.length - 1;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (posSorted[m][0] < g) lo = m + 1; else hi = m; }
+  const c = posSorted[lo], p = posSorted[lo - 1];
+  return p && g - p[0] <= c[0] - g ? p[1] : c[1];
 }
 function renderPosition() {
   const n = player.items.length;
-  $("pos-slider").max = Math.max(0, n - 1);
-  $("pos-slider").value = player.index;
+  preparePos();
+  $("pos-slider").value = posAll[player.index] ?? 0;
   $("pos-label").textContent = n ? `${player.index + 1} / ${n}` : "0 / 0";
-  renderLvTicks();
 }
 
 function renderSummary() {
@@ -610,7 +627,8 @@ player.addEventListener("step", e => { if (e.detail === "en") enAt = Date.now();
 function learnPrev() { if (player.playing && Date.now() - enAt > 2000) player.jump(player.index, true); else player.go(-1); }
 $("prev").onclick = learnPrev;
 $("next").onclick = () => player.go(1);
-$("pos-slider").oninput = e => player.jump(+e.target.value);
+$("pos-slider").oninput = e => { const i = nearestInRange(+e.target.value); if (i !== player.index) player.jump(i); else e.target.value = posAll[i]; };
+$("pos-slider").onchange = e => { e.target.value = posAll[player.index] ?? 0; }; // 離したら、つまみを今の項目の所へ
 // レベルの先頭へ・次のレベルへ（今の範囲の中で。範囲がひとつのレベルなら、範囲を次のレベルに変える）
 const levelOf = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
 $("lv-top").onclick = () => {
@@ -904,7 +922,7 @@ function syncRangeForm() {
   $("r-level").value = f.level; $("r-from").value = f.from; $("r-to").value = f.to;
   $("r-known").value = f.known || "";   $("r-category").value = f.category || ""; $("r-toeic").checked = !!f.toeic; $("r-ps").checked = !!f.ps; $("r-shuffle").checked = !!f.shuffle;
 }
-$("open-range").onclick = () => { syncRangeForm(); $("range-dialog").showModal(); };
+$("range-summary").onclick = () => openSettings("range"); // 上の範囲の表示を押しても開く
 for (const id of ["r-level", "r-from", "r-to", "r-category", "r-toeic", "r-ps", "r-known", "r-shuffle"]) {
   $(id).addEventListener("change", () => {
     const f = ui[ui.mode];
@@ -927,8 +945,9 @@ function syncSettingsForm() {
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
 $("s-shadow-hide-en").checked = settings.shadowHideEn; $("s-my-voice").checked = settings.myVoice; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck; $("s-shadow-button").checked = settings.shadowButton; $("s-shadow-factor").value = settings.shadowFactor;
 }
-function openSettings(tab = "play") {
-  syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; prepData();
+let lastTab = "range";
+function openSettings(tab = lastTab) {
+  syncSettingsForm(); syncRangeForm(); fillMics(); $("s-version").textContent = APP_VERSION; prepData();
   showTab("settings-dialog", tab);
   if (!$("settings-dialog").open) $("settings-dialog").showModal();
 }
@@ -950,7 +969,7 @@ settings.shadowHideEn = $("s-shadow-hide-en").checked; settings.myVoice = $("s-m
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (e.target.id.startsWith("d-")) return;
+  if (/^(d|r|ls|lc)-/.test(e.target.id)) return; // データ・範囲・一覧の欄は再生の設定ではない
   if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-shadow-hide-en", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
@@ -1144,15 +1163,9 @@ function statsHtml() {
     ${missedList.length ? `<h3>よく言えない・書けない単語（シャドーイング・書き取り・日→英）</h3><div class="chips">${missedList.join("")}</div>` : ""}
     <p class="hint">苦手なものだけを練習するには「範囲」→「苦手なものだけ」を選んでください。</p>`;
 }
-function openRecords(tab = "stats") {
-  if (!data) return;
-  $("st-body").innerHTML = statsHtml();
-  showTab("stats-dialog", tab);
-  if (!$("stats-dialog").open) $("stats-dialog").showModal();
-}
-$("open-stats").onclick = () => openRecords();
+function openRecords(tab = "stats") { if (data) openSettings(tab); }
 // 苦手な項目を押したら、その項目を開く（今の範囲に無ければ、範囲を「すべて」に戻す）
-$("st-body").addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) { $("stats-dialog").close(); gotoKey(b.dataset.goto); } });
+$("st-body").addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) { $("settings-dialog").close(); gotoKey(b.dataset.goto); } });
 function gotoKey(k) {
   const mode = k[0] === "s" ? "sentence" : "word";
   player.stop(); stopListening(true);
@@ -1213,7 +1226,8 @@ function renderList() {
     </div>`;
   }).join("") + (rows.length > lsShow ? `<p><button type="button" class="btn" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
 }
-$("stats-dialog").addEventListener("tab", e => { if (e.detail === "list") { lsShow = 200; renderList(); } });
+// タブを開いたとき：成績・一覧はその時の記録で作る。開いたタブは次に開くときのために覚える
+$("settings-dialog").addEventListener("tab", e => { lastTab = e.detail; if (e.detail === "stats" && data) $("st-body").innerHTML = statsHtml(); if (e.detail === "list" && data) { lsShow = 200; renderList(); } });
 for (const id of ["ls-kind", "ls-filter", "ls-sort"]) $(id).addEventListener("change", () => { lsShow = 200; renderList(); });
 $("ls-body").addEventListener("change", e => {
   if (!e.target.matches("[data-ls-known]")) return;
@@ -1224,7 +1238,7 @@ $("ls-body").addEventListener("click", e => {
   if (e.target.closest("[data-ls-more]")) { lsShow += 200; renderList(); return; }
   const row = e.target.closest("[data-k]"); if (!row) return;
   const k = row.dataset.k;
-  if (e.target.closest("[data-goto]")) { $("stats-dialog").close(); gotoKey(k); return; }
+  if (e.target.closest("[data-goto]")) { $("settings-dialog").close(); gotoKey(k); return; }
   if (e.target.closest("[data-ls-clear]")) {
     const fl = clearFields(); if (!fl) return;
     const label = row.querySelector(".ls-label").textContent.slice(0, 40);

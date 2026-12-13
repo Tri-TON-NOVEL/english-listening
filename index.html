@@ -16,8 +16,6 @@
     <button role="tab" data-mode="sentence" id="tab-sentence">例文</button>
     <button role="tab" data-mode="word" id="tab-word">単語</button>
   </nav>
-  <button class="icon" id="open-range" aria-label="範囲を選ぶ">範囲</button>
-  <button class="icon" id="open-stats" aria-label="記録（成績・一覧）">記録</button>
   <button class="icon" id="open-settings" aria-label="設定">設定</button>
 </header>
 
@@ -76,51 +74,13 @@
 </footer>
 
 <!-- どの画面も同じ形：上に見出しと「閉じる」（とタブ）、中は白いカードで区切る、ボタンは丸い形 -->
-<!-- 範囲 -->
-<dialog id="range-dialog" class="dlg">
+<!-- 設定：範囲・成績・一覧・再生・テスト・解説・データ・その他 をタブで切り替える -->
+<dialog id="settings-dialog" class="dlg">
   <form method="dialog">
     <div class="dlg-head">
-      <div class="dlg-title"><h2>範囲</h2><button value="ok" class="primary dlg-close">閉じる</button></div>
-      <p class="hint" id="r-count"></p>
-    </div>
-    <fieldset>
-      <legend>どこを</legend>
-      <label>レベル <select id="r-level"><option value="">すべて</option></select></label>
-      <div class="row">
-        <label>番号 <input type="number" id="r-from" min="1" max="12000" inputmode="numeric"></label>
-        <span>〜</span>
-        <label><input type="number" id="r-to" min="1" max="12000" inputmode="numeric"></label>
-      </div>
-      <label class="only-sentence">カテゴリ <select id="r-category"><option value="">すべて</option></select></label>
-      <label class="only-word"><input type="checkbox" id="r-toeic"> TOEIC頻出の単語だけ</label>
-      <label class="only-word"><input type="checkbox" id="r-ps"> 例文（PS）の単語だけ</label>
-    </fieldset>
-    <fieldset>
-      <legend>どれを</legend>
-      <select id="r-known" aria-label="覚えたチェック・テスト結果">
-        <option value="">すべて</option>
-        <option value="unknown">まだ覚えていないものだけ</option>
-        <option value="known">覚えたものだけ</option>
-        <option value="wrong">前回のテストで × のものだけ</option>
-        <option value="untested">まだテストしていないものだけ</option>
-        <option value="weak">苦手なものだけ（× が ○ と同じか多い）</option>
-        <option value="err">OCR の誤りを記録したものだけ</option>
-      </select>
-    </fieldset>
-    <fieldset>
-      <legend>順番</legend>
-      <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
-    </fieldset>
-  </form>
-</dialog>
-
-<!-- 記録（成績・一覧） -->
-<dialog id="stats-dialog" class="dlg">
-  <form method="dialog">
-    <div class="dlg-head">
-      <div class="dlg-title"><h2>記録</h2><button value="ok" class="primary dlg-close">閉じる</button></div>
+      <div class="dlg-title"><h2>設定</h2><button value="ok" class="primary dlg-close">閉じる</button></div>
       <div class="seg dlg-tabs" role="tablist">
-        <button type="button" data-tab="stats">成績・苦手</button><button type="button" data-tab="list">一覧・消す</button>
+        <button type="button" data-tab="range">範囲</button><button type="button" data-tab="stats">成績</button><button type="button" data-tab="list">一覧</button><button type="button" data-tab="play">再生</button><button type="button" data-tab="test">テスト</button><button type="button" data-tab="explain">解説</button><button type="button" data-tab="data">データ</button><button type="button" data-tab="other">その他</button>
       </div>
       <div class="tab-head" data-panel="list">
         <div class="list-filter">
@@ -141,24 +101,43 @@
         <div class="ls-actions"><span class="hint" id="ls-count"></span><button type="button" id="lc-all" class="btn">一覧のすべてから消す</button></div>
       </div>
     </div>
+
+    <section data-panel="range">
+      <p class="hint" id="r-count"></p>
+      <fieldset>
+        <legend>どこを</legend>
+        <label>レベル <select id="r-level"><option value="">すべて</option></select></label>
+        <div class="row">
+          <label>番号 <input type="number" id="r-from" min="1" max="12000" inputmode="numeric"></label>
+          <span>〜</span>
+          <label><input type="number" id="r-to" min="1" max="12000" inputmode="numeric"></label>
+        </div>
+        <label class="only-sentence">カテゴリ <select id="r-category"><option value="">すべて</option></select></label>
+        <label class="only-word"><input type="checkbox" id="r-toeic"> TOEIC頻出の単語だけ</label>
+        <label class="only-word"><input type="checkbox" id="r-ps"> 例文（PS）の単語だけ</label>
+      </fieldset>
+      <fieldset>
+        <legend>どれを</legend>
+        <select id="r-known" aria-label="覚えたチェック・テスト結果">
+          <option value="">すべて</option>
+          <option value="unknown">まだ覚えていないものだけ</option>
+          <option value="known">覚えたものだけ</option>
+          <option value="wrong">前回のテストで × のものだけ</option>
+          <option value="untested">まだテストしていないものだけ</option>
+          <option value="weak">苦手なものだけ（× が ○ と同じか多い）</option>
+          <option value="err">OCR の誤りを記録したものだけ</option>
+        </select>
+      </fieldset>
+      <fieldset>
+        <legend>順番</legend>
+        <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
+      </fieldset>
+    </section>
     <section data-panel="stats"><div id="st-body" class="stats"></div></section>
     <section data-panel="list">
       <div id="ls-body" class="stats statelist"></div>
       <p class="hint">「消す」は、上でチェックした記録だけを 0（なし）にします（行の「消す」はその項目だけ、「一覧のすべてから消す」は今の絞り込みで出ている全部）。「テストの成績」は ○×・出題のしかた別・聞き取った文です。消したことは全端末に同期されます。</p>
     </section>
-  </form>
-</dialog>
-
-<!-- 設定（再生・テスト・解説・データ・その他） -->
-<dialog id="settings-dialog" class="dlg">
-  <form method="dialog">
-    <div class="dlg-head">
-      <div class="dlg-title"><h2>設定</h2><button value="ok" class="primary dlg-close">閉じる</button></div>
-      <div class="seg dlg-tabs" role="tablist">
-        <button type="button" data-tab="play">再生</button><button type="button" data-tab="test">テスト</button><button type="button" data-tab="explain">解説</button><button type="button" data-tab="data">データ</button><button type="button" data-tab="other">その他</button>
-      </div>
-    </div>
-
     <section data-panel="play">
       <fieldset>
         <legend>速さ</legend>

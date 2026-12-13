@@ -246,8 +246,21 @@ dialog .row { flex-wrap: wrap; }
 .chip.repeat-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 14px 1px 8px; }
 .chip.repeat-btn svg { flex: none; }
 .chip.repeat-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
-/* 位置バーのレベルの区切り */
-.pos-track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
-.pos-track input { flex: 1; min-width: 0; position: relative; z-index: 1; background: transparent; }
+/* 位置バー：全体を淡く、範囲の所を濃く。レベルの区切りに縦棒。つまみは自前で描く */
+.pos-track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; height: 28px; }
 .lv-ticks { position: absolute; inset: 0; pointer-events: none; }
-.lv-ticks i { position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--muted); opacity: .55; border-radius: 1px; }
+.lv-ticks .bar { position: absolute; left: 9px; right: 9px; top: 50%; height: 6px; margin-top: -3px; border-radius: 3px; background: var(--accent-soft); }
+.lv-ticks b { position: absolute; top: 50%; height: 6px; margin-top: -3px; background: var(--accent); }
+.lv-ticks .tick { position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--muted); opacity: .6; border-radius: 1px; }
+.pos-track input[type=range] { -webkit-appearance: none; appearance: none; flex: 1; min-width: 0; margin: 0; height: 28px; background: transparent; position: relative; z-index: 1; }
+.pos-track input[type=range]::-webkit-slider-runnable-track { height: 6px; background: transparent; }
+.pos-track input[type=range]::-moz-range-track { height: 6px; background: transparent; }
+.pos-track input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; margin-top: -6px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+.pos-track input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 3px rgba(0,0,0,.35); }
+/* 設定のタブは 4つ×2段（範囲 成績 一覧 再生 ／ テスト 解説 データ その他） */
+.seg.dlg-tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-radius: 14px; }
+.seg.dlg-tabs button { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); padding: 7px 2px; }
+.seg.dlg-tabs button:nth-child(4n) { border-right: 0; }
+.seg.dlg-tabs button:nth-child(n+5) { border-bottom: 0; }
+/* 上の範囲の表示を押すと、設定の「範囲」が開く */
+.subbar .range-summary { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
