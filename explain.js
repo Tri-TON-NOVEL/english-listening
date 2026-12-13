@@ -1,10 +1,8 @@
 // 例文の文構造の解説（OpenAI で作ったもの）を保存する
 //   文：この端末の localStorage と、Google Drive の記録ファイル（全端末共通）
-//   読み上げ音声：この端末の Cache Storage（端末ごとに、初めて聞くときに作る）
 "use strict";
 
 const KEY = "uew-explain-v1";
-const AUDIO = "uew-explain-audio-v1";
 let E = {};
 try { E = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
 const listeners = new Set();
@@ -28,14 +26,4 @@ export function applyExplain(merged) {
   const changed = JSON.stringify(next) !== JSON.stringify(E);
   if (changed) { E = next; localStorage.setItem(KEY, JSON.stringify(E)); }
   return changed;
-}
-
-// 読み上げ音声（解説の作成時刻ごとに保存。解説を作り直したら音声も作り直す）
-const audioKey = (id, ex) => `./_explain/${encodeURIComponent(id)}-${ex.at}.mp3`;
-export async function getExplainAudio(id, ex) {
-  const r = await (await caches.open(AUDIO)).match(audioKey(id, ex));
-  return r ? r.blob() : null;
-}
-export async function putExplainAudio(id, ex, blob) {
-  await (await caches.open(AUDIO)).put(audioKey(id, ex), new Response(blob, { headers: { "Content-Type": "audio/mpeg" } }));
 }

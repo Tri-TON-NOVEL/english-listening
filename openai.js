@@ -1,16 +1,30 @@
-// OpenAI API：例文の文構造の解説と、その読み上げ音声
-// API キーはこの端末の localStorage にだけ置く（各端末で入力する）。
+// 例文の文構造の解説を作る
+//   ChatGPT（Web）に貼る問い合わせ文（無料。答えは画面で貼り付けて保存する）
+//   OpenAI API で自動作成（有料。API キーはこの端末の localStorage にだけ置く）
 "use strict";
 
 export const OPENAI_KEY = "uew-openai-key";
 export const OPENAI_MODEL = "uew-openai-model";
-export const OPENAI_VOICE = "uew-openai-voice";
 export const DEFAULT_MODEL = "gpt-5-mini";
-export const DEFAULT_VOICE = "nova";
-const TTS_MODEL = "gpt-4o-mini-tts";
 
 const key = () => (localStorage.getItem(OPENAI_KEY) || "").trim();
 export const hasOpenAI = () => !!key();
+
+const RULES = `次の形で、見出し【】付きで書いてください。
+【文型】主語(S)・動詞(V)・目的語(O)・補語(C)・修飾語(M)を、英文の該当部分を [ ] でくくって示す（例：[I]S [have]V [enough money]O [to buy the book]M）。
+【構造】節（主節・従属節）や句（不定詞・分詞・動名詞・前置詞句など）が何に係り、どんな働きをしているか。
+【ポイント】語法・熟語・時制・文法上の注意点を2〜4個、「・」で始まる箇条書きで。
+【訳】直訳と、自然な訳。
+表や太字などの装飾は使わず、普通の文章で書いてください。`;
+
+// ChatGPT（Web）に貼る問い合わせ文
+export function webPrompt(s) {
+  return `あなたは英文法の先生です。次の英文の構造を、日本語で詳しく、しかし簡潔に解説してください。
+${RULES}
+
+英文：${s.en}
+参考の和訳：${s.ja}`;
+}
 
 async function call(path, body) {
   if (!key()) throw new Error("設定で OpenAI の API キーを入れてください。");
@@ -31,38 +45,21 @@ async function call(path, body) {
   return r;
 }
 
-const SYSTEM = `あなたは日本の大学受験・TOEIC 向けの英文法の先生です。与えられた英文の構造を、日本語で詳しく、しかし簡潔に解説します。
-次の JSON だけを返してください：
-{"display": "画面に出す解説", "speech": "読み上げ用の解説"}
-display（画面用）には、次をこの順で、見出し【】付きで書く：
-【文型】主語(S)・動詞(V)・目的語(O)・補語(C)・修飾語(M)を、英文の該当部分を [ ] でくくって示す（例：[I]S [have]V [enough money]O [to buy the book]M）。
-【構造】節（主節・従属節）や句（不定詞・分詞・動名詞・前置詞句など）が何に係り、どんな働きをしているか。
-【ポイント】語法・熟語・時制・文法上の注意点を2〜4個、箇条書き（「・」で始める）。
-【訳】直訳と、自然な訳。
-speech（読み上げ用）は、同じ内容を耳で聞いて分かる話し言葉の日本語にする。記号（[ ] S V O C M など）や箇条書きの記号は使わず、「主語は I、動詞は have、目的語は enough money です」のように言う。英語の部分は英語のまま書く。全体で 600 字以内。`;
-
-// 例文の文構造の解説。返り値 { display, speech, model }
+// API で解説を作る。返り値 { display, speech, model, at }
 export async function explainSentence(s) {
   const model = (localStorage.getItem(OPENAI_MODEL) || "").trim() || DEFAULT_MODEL;
-  const user = `英文：${s.en}\n参考の和訳：${s.ja}`;
+  const system = `あなたは日本の英文法の先生です。与えられた英文の構造を、日本語で詳しく、しかし簡潔に解説します。
+次の JSON だけを返してください：{"display": "画面に出す解説", "speech": "読み上げ用の解説"}
+display は、${RULES}
+speech は、同じ内容を耳で聞いて分かる話し言葉の日本語にする。記号（[ ] S V O C M など）や箇条書きの記号は使わず、「主語は I、動詞は have です」のように言う。英語の部分は英語のまま書く。600 字以内。`;
   const r = await call("chat/completions", {
     model,
-    messages: [{ role: "system", content: SYSTEM }, { role: "user", content: user }],
+    messages: [{ role: "system", content: system }, { role: "user", content: `英文：${s.en}\n参考の和訳：${s.ja}` }],
     response_format: { type: "json_object" }
   });
   const j = await r.json();
   let out = null;
   try { out = JSON.parse(j.choices?.[0]?.message?.content || ""); } catch {}
   if (!out?.display) throw new Error("OpenAI の返事を読み取れませんでした。もう一度押してください。");
-  return { display: String(out.display), speech: String(out.speech || out.display), model, at: Date.now() };
-}
-
-// 解説の読み上げ音声（mp3 の Blob）
-export async function speakText(text) {
-  const voice = (localStorage.getItem(OPENAI_VOICE) || "").trim() || DEFAULT_VOICE;
-  const r = await call("audio/speech", {
-    model: TTS_MODEL, voice, input: text.slice(0, 4000), response_format: "mp3",
-    instructions: "日本語の英文法の先生として、落ち着いた自然な口調で、はっきり読んでください。英語の部分は自然な英語の発音で読んでください。"
-  });
-  return r.blob();
+  return { display: String(out.display), speech: String(out.speech || ""), model, at: Date.now() };
 }

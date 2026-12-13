@@ -6,14 +6,14 @@ import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
 import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
-import { explainSentence, speakText, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, OPENAI_VOICE, DEFAULT_MODEL, DEFAULT_VOICE } from "./openai.js";
-import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange, getExplainAudio, putExplainAudio } from "./explain.js";
+import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
+import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v17"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v18"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -465,68 +465,123 @@ document.addEventListener("visibilitychange", () => {
 });
 $("sync").onclick = () => syncNow(true);
 
-// ---- 文構造の解説（OpenAI）。作った解説は保存し、Drive で全端末共通にする ----
-let exBusy = null;       // 問い合わせ中の例文 ID
-let exPlaying = null;    // 読み上げ中の例文 ID
-let exLoading = null;    // 読み上げ音声を作っている例文 ID
-const exAudio = new Audio();
-exAudio.addEventListener("ended", () => { exPlaying = null; renderCard(); });
-exAudio.addEventListener("pause", () => { if (exPlaying) { exPlaying = null; renderCard(); } });
+// ---- 文構造の解説。作った解説は保存し、Drive で全端末共通にする ----
+//   ChatGPT（Web）：問い合わせ文をコピーして ChatGPT を開く → 答えを貼り付けて保存（無料）
+//   OpenAI API：API キーがあれば自動で作る（有料）
+//   読み上げ：端末の音声合成（無料）
+let exBusy = null;      // API で問い合わせ中の例文 ID
+let exPasting = null;   // 答えの貼り付け欄を開いている例文 ID
+let exDraft = "";       // 貼り付け欄の中身（画面を描き直しても消えないように）
+let exPlaying = null;   // 読み上げ中の例文 ID
 function explainBlock(s) {
   const ex = getExplain(s.id);
   if (exBusy === s.id) return `<div class="explain"><p class="hint">AI に文の構造を問い合わせています…（10〜30秒）</p></div>`;
-  if (!ex) return `<div class="explain"><button type="button" class="ex-btn" data-ex-make>🧠 文の構造を AI に解説してもらう</button></div>`;
+  const paste = exPasting === s.id ? `
+    <div class="ex-paste">
+      <p class="hint">ChatGPT に問い合わせ文を送りました（送られていなければ、コピーしてあるので貼り付けて送ってください）。答えをコピーして、ここに貼り付けて「保存」を押してください。</p>
+      <textarea id="ex-draft" rows="8" placeholder="ChatGPT の答えをここに貼り付け">${esc(exDraft)}</textarea>
+      <div class="ex-tools"><button type="button" class="ex-btn" data-ex-clip>📋 コピーした答えを貼り付け</button>
+      <button type="button" class="ex-btn" data-ex-save>保存</button><button type="button" class="ex-btn sub" data-ex-cancel>やめる</button>
+      <button type="button" class="ex-btn sub" data-ex-copy>問い合わせ文をもう一度コピー</button></div>
+    </div>` : "";
+  const ask = `<button type="button" class="ex-btn" data-ex-web>💬 ChatGPT に聞く（無料）</button>${hasOpenAI() ? `<button type="button" class="ex-btn sub" data-ex-make>⚡ API で自動作成</button>` : ""}`;
+  if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">文の構造の解説</span></div>${paste}</div>`;
   // 日本語を隠しているときは、解説（訳を含む）も隠す
-  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><button type="button" class="ex-btn" data-ex-show>📖 AI の解説を見る</button></div>`;
+  if (settings.jaDisplay !== "always" && !revealed) return `<div class="explain"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button></div>`;
   const body = esc(ex.display).replace(/【([^】]+)】/g, "<b>【$1】</b>").replace(/\n/g, "<br>");
-  const playLabel = exLoading === s.id ? "音声を作っています…" : exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く";
   return `<div class="explain">
-    <h3>文の構造（AI 解説）</h3>
+    <h3>文の構造（解説）</h3>
     <div class="ex-body">${body}</div>
-    <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play ${exLoading === s.id ? "disabled" : ""}>${playLabel}</button>
+    <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play>${exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く"}</button>
     <button type="button" class="ex-btn sub" data-ex-redo>作り直す</button>
     <span class="hint">${esc(ex.model || "")}・${new Date(ex.at).toLocaleDateString("ja-JP")}</span></div>
+    ${exPasting === s.id ? `<div class="ex-tools">${ask}</div>` : ""}${paste}
   </div>`;
 }
+const saveExplain = (s, ex) => putExplain(s.id, { ...ex, lv: Math.ceil(s.from / 1000) });
 async function makeExplain(s) {
-  if (!hasOpenAI()) { syncSettingsForm(); $("settings-dialog").showModal(); $("s-openai-key").focus(); $("status").textContent = "設定の「AI 解説」に OpenAI の API キーを入れてください。"; return; }
   if (exBusy) return;
   exBusy = s.id; renderCard();
-  try {
-    const ex = await explainSentence(s);
-    putExplain(s.id, { ...ex, lv: Math.ceil(s.from / 1000) });
-  } catch (e) { $("status").textContent = e.message; }
+  try { saveExplain(s, await explainSentence(s)); exPasting = null; }
+  catch (e) { $("status").textContent = e.message; }
   finally { exBusy = null; renderCard(); }
 }
-async function playExplain(s) {
-  if (exPlaying === s.id) { exAudio.pause(); return; }
-  const ex = getExplain(s.id); if (!ex) return;
-  player.pause();
-  try {
-    let blob = await getExplainAudio(s.id, ex);
-    if (!blob) {
-      exLoading = s.id; renderCard();
-      blob = await speakText(ex.speech);
-      await putExplainAudio(s.id, ex, blob);
-    }
-    if (exAudio.src) URL.revokeObjectURL(exAudio.src);
-    exAudio.src = URL.createObjectURL(blob);
-    exAudio.preservesPitch = true; exAudio.webkitPreservesPitch = true;
-    exAudio.playbackRate = settings.jaRate;
-    exLoading = null; exPlaying = s.id; renderCard();
-    await exAudio.play();
-    exAudio.playbackRate = settings.jaRate;
-  } catch (e) { exLoading = null; exPlaying = null; $("status").textContent = e.message; renderCard(); }
+async function copyPrompt(s) {
+  try { await navigator.clipboard.writeText(webPrompt(s)); return true; } catch { return false; }
 }
-$("card").addEventListener("click", e => {
+async function askWeb(s) {
+  await copyPrompt(s);
+  window.open("https://chatgpt.com/?q=" + encodeURIComponent(webPrompt(s)), "_blank", "noopener");
+  if (exPasting !== s.id) exDraft = "";
+  exPasting = s.id; renderCard();
+}
+
+// 読み上げ（端末の音声合成。日本語の声と英語の声を、文字の種類で切り替える）
+const JA_VOICE = "uew-ja-voice";
+const voices = () => (window.speechSynthesis?.getVoices() || []);
+function pickVoice(lang) {
+  const vs = voices().filter(v => v.lang.replace("_", "-").toLowerCase().startsWith(lang));
+  if (lang === "ja") { const want = localStorage.getItem(JA_VOICE); const v = vs.find(v => v.name === want); if (v) return v; }
+  return vs.find(v => /Enhanced|Premium|Siri|Natural|Neural|Online/i.test(v.name)) || vs.find(v => v.default) || vs[0] || null;
+}
+function speechOf(ex) {
+  if (ex.speech) return ex.speech;
+  const role = { S: "主語", V: "動詞", O: "目的語", O1: "目的語", O2: "目的語", C: "補語", M: "修飾語" };
+  return ex.display.replace(/\[([^\]]+)\]\s*(O1|O2|S|V|O|C|M)\b/g, (m, w, r) => `${w}、${role[r]}。`)
+    .replace(/【([^】]+)】/g, "$1。").replace(/^[・\-*]\s*/gm, "").replace(/\s*\+\s*/g, " と ").replace(/[*#`>]/g, "");
+}
+function playExplain(s) {
+  const synth = window.speechSynthesis;
+  if (!synth) { $("status").textContent = "この端末では読み上げを使えません。"; return; }
+  if (exPlaying === s.id) { synth.cancel(); exPlaying = null; renderCard(); return; }
+  const ex = getExplain(s.id); if (!ex) return;
+  player.pause(); synth.cancel();
+  const ja = pickVoice("ja"), en = pickVoice("en");
+  // 文ごと・英語と日本語ごとに分けて読む（長い文を一度に渡すと途中で止まる端末があるため）
+  const parts = [];
+  for (const line of speechOf(ex).split(/(?<=[。！？\n])/)) {
+    for (const seg of line.split(/([A-Za-z](?:[A-Za-z0-9'’.,\- ]*[A-Za-z0-9.])?)/)) {
+      const t = seg.trim(); if (!t) continue;
+      const isEn = /^[A-Za-z]/.test(t);
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = isEn ? "en-US" : "ja-JP"; const v = isEn ? en : ja; if (v) u.voice = v;
+      u.rate = isEn ? settings.enRate : settings.jaRate;
+      parts.push(u);
+    }
+  }
+  if (!parts.length) return;
+  parts.at(-1).onend = () => { if (exPlaying === s.id) { exPlaying = null; renderCard(); } };
+  exPlaying = s.id; renderCard();
+  for (const u of parts) synth.speak(u);
+}
+
+$("card").addEventListener("input", e => { if (e.target.id === "ex-draft") exDraft = e.target.value; });
+$("card").addEventListener("click", async e => {
   const s = player.current?.kind === "sentence" ? player.current.s : null;
   if (!s) return;
   if (e.target.closest("[data-ex-show]")) { revealed = true; renderCard(); }
+  else if (e.target.closest("[data-ex-web]")) askWeb(s);
   else if (e.target.closest("[data-ex-make]")) makeExplain(s);
-  else if (e.target.closest("[data-ex-redo]")) { if (confirm("この例文の解説を作り直します（OpenAI の利用料が少しかかります）。よろしいですか？")) makeExplain(s); }
+  else if (e.target.closest("[data-ex-redo]")) { exDraft = ""; exPasting = s.id; renderCard(); }
+  else if (e.target.closest("[data-ex-cancel]")) { exPasting = null; renderCard(); }
+  else if (e.target.closest("[data-ex-copy]")) $("status").textContent = await copyPrompt(s) ? "問い合わせ文をコピーしました。" : "コピーできませんでした。";
+  else if (e.target.closest("[data-ex-clip]")) {
+    try { exDraft = await navigator.clipboard.readText(); renderCard(); }
+    catch { $("status").textContent = "貼り付けられませんでした。欄を長押しして「ペースト」してください。"; }
+  }
+  else if (e.target.closest("[data-ex-save]")) {
+    const text = exDraft.trim();
+    if (text.length < 20) { $("status").textContent = "ChatGPT の答えを貼り付けてから保存してください。"; return; }
+    saveExplain(s, { display: text, model: "ChatGPT", at: Date.now() });
+    exPasting = null; exDraft = ""; revealed = true; renderCard();
+    $("status").textContent = "解説を保存しました（「同期する」でほかの端末にも共有されます）。";
+  }
   else if (e.target.closest("[data-ex-play]")) playExplain(s);
 });
-player.addEventListener("card", () => { if (exPlaying) exAudio.pause(); });
+player.addEventListener("card", () => {
+  if (exPlaying) { window.speechSynthesis?.cancel(); exPlaying = null; }
+  if (exPasting && player.current?.s?.id !== exPasting) exPasting = null;
+});
 // ---- 範囲ダイアログ ----
 function syncRangeForm() {
   const f = ui[ui.mode];
@@ -553,7 +608,7 @@ function syncSettingsForm() {
   $("s-continuous").checked = settings.continuous; $("s-loop").checked = settings.loop;
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
-  $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; $("s-openai-voice").value = localStorage.getItem(OPENAI_VOICE) || DEFAULT_VOICE;
+  $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
   $("s-test-dir").value = settings.testDir; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
 }
 $("open-settings").onclick = () => { syncSettingsForm(); $("settings-dialog").showModal(); };
@@ -574,7 +629,7 @@ $("settings-dialog").addEventListener("input", () => {
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (!["s-ja-display", "s-bold", "s-test-dir", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-openai-voice"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-dir", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
@@ -692,6 +747,19 @@ $("s-reset-plays").onclick = () => {
   resetPlays(); renderCard();
   $("status").textContent = "聞いた回数をリセットしました。";
 };
-for (const [id, k] of [["s-openai-key", OPENAI_KEY], ["s-openai-model", OPENAI_MODEL], ["s-openai-voice", OPENAI_VOICE]]) {
+for (const [id, k] of [["s-openai-key", OPENAI_KEY], ["s-openai-model", OPENAI_MODEL], ["s-ja-voice", JA_VOICE]]) {
   $(id).addEventListener("change", () => { const v = $(id).value.trim(); if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); });
 }
+// 解説を読む日本語の声（端末に入っている声から選ぶ）
+function fillJaVoices() {
+  const sel = $("s-ja-voice"), want = localStorage.getItem(JA_VOICE) || "";
+  const vs = voices().filter(v => v.lang.replace("_", "-").toLowerCase().startsWith("ja"));
+  sel.innerHTML = `<option value="">おまかせ</option>` + vs.map(v => `<option>${esc(v.name)}</option>`).join("");
+  sel.value = vs.some(v => v.name === want) ? want : "";
+}
+window.speechSynthesis?.addEventListener?.("voiceschanged", () => { if ($("settings-dialog").open) fillJaVoices(); });
+$("s-ja-voice-test").onclick = () => {
+  const s = window.speechSynthesis; if (!s) return;
+  s.cancel(); const u = new SpeechSynthesisUtterance("主語は I、動詞は have です。"); const v = pickVoice("ja");
+  u.lang = "ja-JP"; if (v) u.voice = v; u.rate = settings.jaRate; s.speak(u);
+};
