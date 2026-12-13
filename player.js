@@ -107,6 +107,10 @@ async function cut(clip, kind, pre, post) {
   return pcm.subarray(a, b);
 }
 
+// 項目のレベル（例文は番号から、単語はそのまま）と、そのレベルの最初・最後の位置
+const levelOf = it => it?.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it?.w?.level;
+function levelBounds(items, i) { const lv = levelOf(items[i]); let a = i, b = i; while (a > 0 && levelOf(items[a - 1]) === lv) a--; while (b < items.length - 1 && levelOf(items[b + 1]) === lv) b++; return [a, b]; }
+
 // items[from..] から音声を1本につなげる。
 // timeline: [{ t0, t1, index, step }]（t は WAV 上の秒。step は "en" / "ja" / "item"＝項目全体）
 async function buildChunk(items, from, st, maxSec, signal, single = false) {
@@ -131,7 +135,8 @@ async function buildChunk(items, from, st, maxSec, signal, single = false) {
     if (len / SR === t0) silence(0.3); // 音声がない項目も一瞬は表示する
     timeline.push({ t0, t1: len / SR, index, step: "item" });
     if (!st.loopOne || single) index++; // 1つだけ繰り返すときは、同じ項目をつなげ続ける
-    if (single || (!st.continuous && !st.loopOne)) { index = -1; break; }
+    if (st.loopLevel && !single && (index >= items.length || levelOf(items[index]) !== levelOf(item))) index = levelBounds(items, index - 1)[0]; // レベル内でくり返す：レベルの終わりで、そのレベルの最初へ
+    if (single || (!st.continuous && !st.loopOne && !st.loopLevel && !st.loop)) { index = -1; break; } // リピート中は自動で進む
     if (index >= items.length && st.loop) index = 0;
     if (index >= items.length) { index = -1; break; }
     silence(st.interval);
@@ -213,7 +218,8 @@ export class Player extends EventTarget {
   go(delta) {
     if (!this.items.length) return;
     const n = this.items.length;
-    const i = this.settings.loop ? (this.index + delta + n) % n : Math.min(n - 1, Math.max(0, this.index + delta));
+    let i = this.settings.loop ? (this.index + delta + n) % n : Math.min(n - 1, Math.max(0, this.index + delta));
+    if (this.settings.loopLevel) { const [a, b] = levelBounds(this.items, this.index), m = b - a + 1; i = a + ((this.index - a + delta) % m + m) % m; } // レベル内で回る
     this.jump(i, this.playing);
   }
 

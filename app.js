@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v59"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v60"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -575,15 +575,17 @@ player.addEventListener("status", e => { $("status").textContent = e.detail; });
 player.addEventListener("error", e => { $("status").textContent = e.detail; });
 
 $("play").onclick = () => player.toggle();
-// くり返しボタン（音楽アプリと同じく、押すたびに切り替わる）：オフ → 🔁 全部 → 🔂 1つ
-//   1つ：今の項目だけを止めるまでくり返す。⏭ で次の項目をくり返す。聞いた回数は各項目1回だけ
-const REPEAT = { off: "🔁 オフ", all: "🔁 全部", one: "🔂 1つ" };
-const repeatMode = () => settings.loopOne ? "one" : settings.loop ? "all" : "off";
-function renderRepeat() { const m = repeatMode(); $("repeat").textContent = REPEAT[m]; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "くり返し：" + { off: "なし", all: "全部", one: "1つだけ" }[m]); }
+// 再生モードのボタン（押すたびに切り替わる）：普通 → 🔂 この項目 → 🔁 レベル内 → 🔁 全部
+//   普通：最後まで流して止まる / この項目：今の項目だけをくり返す（⏭ で次の項目をくり返す。聞いた回数は各項目1回だけ）
+//   レベル内：今のレベルの最後まで行ったら、そのレベルの最初へ / 全部：最後まで行ったら最初へ
+const REPEAT = { off: "▶ 普通", one: "🔂 この項目", level: "🔁 レベル内", all: "🔁 全部" };
+const repeatMode = () => settings.loopOne ? "one" : settings.loopLevel ? "level" : settings.loop ? "all" : "off";
+function renderRepeat() { const m = repeatMode(); $("repeat").textContent = REPEAT[m]; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "再生モード：" + REPEAT[m].replace(/^\S+\s/, "")); }
 $("repeat").onclick = () => {
-  const next = { off: "all", all: "one", one: "off" }[repeatMode()];
-  settings.loop = next === "all"; settings.loopOne = next === "one"; loopCounted.clear(); saveSettings(); renderRepeat(); player.settingsChanged();
-  $("status").textContent = { off: "くり返しなし。", all: "🔁 最後まで行ったら最初に戻ります。", one: "🔂 この項目だけをくり返します（聞いた回数は1回だけ）。⏭ で次の項目をくり返します。" }[next];
+  const next = { off: "one", one: "level", level: "all", all: "off" }[repeatMode()];
+  settings.loopOne = next === "one"; settings.loopLevel = next === "level"; settings.loop = next === "all";
+  loopCounted.clear(); saveSettings(); renderRepeat(); player.settingsChanged();
+  $("status").textContent = { off: "普通の再生：最後まで流して止まります。", one: "🔂 この項目だけをくり返します（聞いた回数は1回だけ）。⏭ で次の項目をくり返します。", level: "🔁 今のレベルの中でくり返します。", all: "🔁 最後まで行ったら最初に戻ります。" }[next];
 };
 renderRepeat();
 // ⏮：流れ始めて2秒たっていれば今の項目を最初から、すぐなら前の項目へ（音楽アプリと同じ）
