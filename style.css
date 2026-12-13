@@ -267,7 +267,7 @@ dialog .row { flex-wrap: wrap; }
 /* 位置バーの下のレベル番号（押すとそのレベルの最初へ） */
 .position { padding-bottom: 14px; }
 .lv-labels { position: absolute; left: 0; right: 0; top: 100%; height: 14px; margin-top: -4px; }
-.lv-labels button { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0 3px; font-size: 10px; line-height: 14px; color: var(--muted); cursor: pointer; }
+.lv-labels button { position: absolute; transform: translateX(-50%); min-width: 16px; border: 0; background: none; padding: 0 3px; font-size: 10px; line-height: 14px; color: var(--muted); cursor: pointer; }
 .lv-labels button:hover { color: var(--accent); }
 /* 範囲のレベル：チェックを並べる */
 .lv-pick { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
@@ -276,3 +276,5 @@ dialog .row { flex-wrap: wrap; }
 .lv-checks label { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
 /* 範囲に入っていないレベルの番号は淡く */
 .lv-labels button.out { opacity: .4; }
+.position { padding-top: 12px; }
+.lv-labels button.up { top: -32px; }

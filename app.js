@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v65"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v66"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -264,7 +264,7 @@ function renderCard() {
 
 // ---- 位置バー：全体（例文 2199／単語 12000）の上で、今の「範囲」を濃く、ほかを淡く。レベルの区切りに縦棒 ----
 //   バーの目盛りは全体の番号。範囲の外をさわったら、いちばん近い範囲内の項目へ
-let posFor = null, posAll = [], posSorted = [];
+let posFor = null, posAll = [], posSorted = [], lvStarts = [];
 const fullList = () => ui.mode === "sentence" ? data.sentences : data.words;
 function preparePos() {
   const items = player.items;
@@ -277,10 +277,12 @@ function preparePos() {
   const ticks = [];
   const starts = []; // [そのレベルの最初の番号, レベル]
   for (let i = 0; i < N; i++) if (!i || lv(all[i]) !== lv(all[i - 1])) starts.push([i, lv(all[i])]);
-  for (const [i] of starts) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}"></i>`);
+  for (const [i] of starts) if (i > 0) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}"></i>`); // Lv1 の前（左端）には引かない
+  lvStarts = starts.map(([i]) => i);
   if (N) ticks.push(`<i class="tick" style="left:${x(N - 0.5)}"></i>`); // 最後（Lv12 の終わり）
-  // 各レベルのまん中に番号。押すとそのレベルの最初へ
-  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${x((i + e - 1) / 2)}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
+  // 各レベルの縦棒の下に番号（Lv1 は左端）。押すとそのレベルの最初へ
+  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${i ? x(i - 0.5) : "9px"}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
+  requestAnimationFrame(spreadLvLabels);
   // 範囲に入っている所を、続いている塊ごとに濃く塗る
   const segs = []; let s = null, prev = -2;
   for (const [g] of posSorted) { if (g !== prev + 1) { if (s !== null) segs.push([s, prev]); s = g; } prev = g; }
@@ -638,6 +640,8 @@ $("next").onclick = () => player.go(1);
 // 範囲の外（淡い所）では動かない。濃い所の上だけで動く（つまみの幅ぶんの余裕あり）
 $("pos-slider").oninput = e => {
   const g = +e.target.value, i = nearestInRange(g), slack = Math.max(1, Math.round(fullList().length * 0.012));
+  const s = lvStarts.find(p => Math.abs(p - g) <= slack); // 区切りの縦棒（左端）の近く → そのレベルの最初
+  if (s !== undefined) { const hit = posSorted.find(([p]) => p >= s); if (hit && lvOfFull(hit[0]) === lvOfFull(s)) { if (hit[1] !== player.index) player.jump(hit[1]); return; } }
   if (Math.abs(posAll[i] - g) > slack) { e.target.value = posAll[player.index] ?? 0; return; }
   if (i !== player.index) player.jump(i);
 };
@@ -1322,3 +1326,15 @@ for (const [id, on] of [["r-lv-all", true], ["r-lv-none", false]]) $(id).onclick
   for (const c of $("r-levels").querySelectorAll("input")) c.checked = on;
   $("r-levels").dispatchEvent(new Event("change"));
 };
+// 全体の番号 g の項目のレベル
+function lvOfFull(g) { const x = fullList()[g]; return x ? (x.from ? Math.ceil(x.from / 1000) : x.level) : 0; }
+// 番号が重なるとき（例文の後ろのレベルは区切りが近い）は、1つおきにバーの上へ出す
+function spreadLvLabels() {
+  let last = -1e9, up = false;
+  for (const b of $("lv-labels").children) {
+    b.classList.remove("up");
+    const r = b.getBoundingClientRect();
+    if (r.left < last + 2 && !up) { b.classList.add("up"); up = true; } else { up = false; last = r.right; }
+  }
+}
+window.addEventListener("resize", () => requestAnimationFrame(spreadLvLabels));
