@@ -280,4 +280,4 @@ dialog .row { flex-wrap: wrap; }
 .lv-labels button.up { top: -32px; }
 .card .en b[data-play-word] { cursor: pointer; }
 /* 位置の数字は幅を固定（12000/12000 まで入る）して、バーの長さが変わらないように */
-.position #pos-label { flex: none; width: 11ch; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.position #pos-label { flex: none; width: 11ch; text-align: right; font-size: 12px; font-variant-numeric: tabular-nums; }
