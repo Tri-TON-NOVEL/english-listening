@@ -246,3 +246,8 @@ dialog .row { flex-wrap: wrap; }
 .chip.repeat-btn { display: inline-flex; align-items: center; gap: 4px; padding: 1px 14px 1px 8px; }
 .chip.repeat-btn svg { flex: none; }
 .chip.repeat-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+/* 位置バーのレベルの区切り */
+.pos-track { position: relative; flex: 1; min-width: 0; display: flex; align-items: center; }
+.pos-track input { flex: 1; min-width: 0; position: relative; z-index: 1; background: transparent; }
+.lv-ticks { position: absolute; inset: 0; pointer-events: none; }
+.lv-ticks i { position: absolute; top: 50%; width: 2px; height: 16px; margin: -8px 0 0 -1px; background: var(--muted); opacity: .55; border-radius: 1px; }

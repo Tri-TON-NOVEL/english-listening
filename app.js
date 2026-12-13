@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v61"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v62"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -259,11 +259,24 @@ function renderCard() {
   updateMediaSession(item);
 }
 
+// 位置バーに、レベルの区切りの縦棒（Lv1 | Lv2 | … | Lv12）。並びが変わったときだけ作り直す
+let ticksFor = null;
+function renderLvTicks() {
+  const items = player.items, n = items.length;
+  if (ticksFor === items && ticksFor?.length === n) return; ticksFor = items;
+  const lv = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
+  const marks = [];
+  for (let i = 1; i < n; i++) if (lv(items[i]) !== lv(items[i - 1])) marks.push([i, lv(items[i])]);
+  // シャッフルなどでレベルが混ざっているときは描かない
+  $("lv-ticks").innerHTML = n < 2 || marks.length > 20 ? "" : marks.map(([i, l]) =>
+    `<i style="left:calc(8px + (100% - 16px) * ${(i - 0.5) / (n - 1)})" title="Lv${l} から"></i>`).join("");
+}
 function renderPosition() {
   const n = player.items.length;
   $("pos-slider").max = Math.max(0, n - 1);
   $("pos-slider").value = player.index;
   $("pos-label").textContent = n ? `${player.index + 1} / ${n}` : "0 / 0";
+  renderLvTicks();
 }
 
 function renderSummary() {
