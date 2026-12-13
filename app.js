@@ -3,15 +3,15 @@
 
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown } from "./progress.js";
+import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress } from "./drive.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v14"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v15"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -406,6 +406,47 @@ $("card").addEventListener("touchend", e => {
   if (Math.abs(dx) > 60) player.go(dx < 0 ? 1 : -1);
 });
 
+
+// ---- 学習の記録の同期（Google Drive。iPhone・iPad・Windows で同じ記録を使う） ----
+// Google の許可は画面を開くたびに1回必要（「同期する」を押す）。許可のあとは、記録が変わるたびに自動で同期する
+let syncing = false, syncAgain = false, syncTimer = null, lastSync = null, syncErr = "";
+// 前回の同期のあとに変えた記録があるか（画面を閉じても分かるよう、同期した時刻を残す）
+let unsent = Object.values(allProgress()).some(r => (r.u || 0) > +(localStorage.getItem("uew-progress-synced") || 0));
+const clientIdNow = () => localStorage.getItem(CLIENT_KEY) || "";
+function renderSync() {
+  const b = $("sync"), ok = hasToken(clientIdNow());
+  b.textContent = syncing ? "同期中…" : syncErr ? "同期エラー" : ok && lastSync
+    ? "同期済み " + lastSync.toLocaleTimeString("ja-JP", { hour: "2-digit", minute: "2-digit" }) : unsent ? "同期する（未送信あり）" : "同期する";
+  b.classList.toggle("need", !ok && !syncing);
+  b.classList.toggle("err", !!syncErr && !syncing);
+  b.title = syncErr || "覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します";
+}
+async function syncNow(interactive) {
+  const cid = clientIdNow();
+  if (!cid) { if (interactive) { openData(); $("d-status").textContent = "記録の同期には、Google の OAuth クライアント ID が必要です。"; } return; }
+  if (!interactive && !hasToken(cid)) { renderSync(); return; } // 許可の画面は、押したときだけ出す
+  if (syncing) { syncAgain = true; return; }
+  syncing = true; syncErr = ""; renderSync();
+  const before = unsent, startedAt = Date.now(); unsent = false;
+  try {
+    const token = await authorize(cid);
+    const merged = await syncProgress(token, allProgress(), mergeProgress);
+    if (applyMerged(merged)) { renderCard(); renderSummary(); }
+    lastSync = new Date(); localStorage.setItem("uew-progress-synced", String(startedAt));
+  } catch (e) {
+    unsent ||= before; syncErr = e.message;
+    $("status").textContent = "記録の同期：" + e.message;
+  } finally {
+    syncing = false; renderSync();
+    if (syncAgain) { syncAgain = false; syncNow(false); }
+  }
+}
+onProgressChange(() => { unsent = true; renderSync(); clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(false), 3000); });
+document.addEventListener("visibilitychange", () => {
+  // 閉じる・切り替えるときは送り、戻ってきたときはほかの端末の記録を読む
+  if (document.visibilityState === "hidden" ? unsent : true) syncNow(false);
+});
+$("sync").onclick = () => syncNow(true);
 // ---- 範囲ダイアログ ----
 function syncRangeForm() {
   const f = ui[ui.mode];
@@ -492,6 +533,7 @@ async function runDrive(action) {
     progress("Google に接続中…");
     const token = await authorize(clientId);
     progress(await action(token, progress), 1);
+    syncNow(false);
   } catch (e) {
     $("d-status").textContent = e.message;
     // 接続テストで見られるよう、最後のエラーを覚えておく（直前の進み具合の表示も添える）
@@ -551,6 +593,7 @@ function setupFilters() {
 // ---- 起動 ----
 (async () => {
   renderControls();
+  renderSync();
   if ("serviceWorker" in navigator) {
     // 新しい sw.js に替わったら、新しいファイルで画面を一度だけ読み直す（すでに制御されていた場合のみ）
     const had = !!navigator.serviceWorker.controller;

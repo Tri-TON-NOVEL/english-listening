@@ -496,3 +496,28 @@ export async function diagnose(clientId, log, files = []) {
   } else log("--  選んだファイルの読み取り：フォルダを選んでいないので省略");
   log("テスト終了");
 }
+
+// ================= 学習の記録の同期 =================
+// Drive のアプリ専用領域の記録ファイル（gzip の JSON）を読み、この端末の記録とまとめて書き戻す。
+// 名前に "uew-" を含めない（書籍データの保存のときの片付けで消されないように）
+const PROGRESS_FILE = "progress-v1.json.gz";
+export const hasToken = clientId => !!(granted?.clientId === clientId && Date.now() < granted.expires);
+
+export async function syncProgress(token, local, merge) {
+  const q = new URLSearchParams({ spaces: "appDataFolder", q: `name = '${PROGRESS_FILE}' and trashed = false`, fields: "files(id,modifiedTime)", orderBy: "modifiedTime desc" });
+  const found = (await retry(async () => (await api(API + "?" + q, token)).json())).files;
+  let remote = {};
+  if (found.length) {
+    const blob = await retry(async () => (await api(API + "/" + found[0].id + "?alt=media", token)).blob());
+    try { remote = JSON.parse(await (await gunzip(blob)).text()); } catch { remote = {}; }
+  }
+  const merged = merge(remote, local);
+  const body = await gzip(new Blob([JSON.stringify(merged)]));
+  if (found.length) {
+    await retry(async () => api(UPLOAD + "/" + found[0].id + "?uploadType=media", token, { method: "PATCH", headers: { "Content-Type": "application/gzip" }, body }));
+    for (const f of found.slice(1)) await remove(token, f.id); // 2台が同時に初めて作ったときの重複を片付ける
+  } else {
+    await retry(() => send(token, PROGRESS_FILE, body, { via: "fetch" }));
+  }
+  return merged;
+}

@@ -131,3 +131,6 @@ body[data-study="learn"] .test-only, body[data-study="test"] .learn-only { displ
 .card .heard .verdict.ok { color: #2e9d5b; } .card .heard .verdict.ng { color: #c0392b; }
 .card .miss { color: #c0392b; text-decoration: underline wavy; }
 .card .listening { color: #c0392b; }
+.subbar .sync { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+.subbar .sync.need { border-color: var(--accent); color: var(--accent); }
+.subbar .sync.err { border-color: #c0392b; color: #c0392b; }
