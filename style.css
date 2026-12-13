@@ -226,3 +226,8 @@ dialog .row { flex-wrap: wrap; }
 .tab-head .ls-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 /* ボタンの角はアプリ全体で丸くそろえる */
 .icon, .ex-btn, dialog .primary, dialog .danger { border-radius: 999px; }
+/* 出し方の帯（学習・テスト共通の位置） */
+.modebar { display: flex; justify-content: center; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 0 12px 6px; }
+.modebar .seg button { padding: 3px 12px; font-size: 13px; }
+.modebar .speed { font-size: 13px; }
+.modebar .speed input { width: 90px; }

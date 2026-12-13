@@ -28,10 +28,15 @@
   <span class="range-summary" id="range-summary"></span>
   <button class="icon sync" id="sync" title="覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します">同期する</button>
 </section>
-<section class="test-only testbar">
-  <div class="seg" id="test-dir" role="radiogroup" aria-label="出題のしかた">
+<!-- 出し方の帯（学習：読み上げ方 ／ テスト：出題のしかた。速さはどちらにも） -->
+<section class="modebar">
+  <div class="seg learn-only" id="read-mode" role="radiogroup" aria-label="読み上げ方">
+    <button data-v="both">英→日</button><button data-v="en">英のみ</button>
+  </div>
+  <div class="seg test-only" id="test-dir" role="radiogroup" aria-label="出題のしかた">
     <button data-v="en-ja">英→意味</button><button data-v="ja-en">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
   </div>
+  <label class="speed">英 <output id="en-rate-out"></output><input type="range" id="en-rate" min="0.5" max="3" step="0.1"></label>
 </section>
 
 <main id="card" class="card" aria-live="polite"></main>
@@ -47,12 +52,8 @@
 <footer class="controls">
   <!-- 1段目：その場面で使うボタン（学習もテストも同じ形の丸いボタン） -->
   <div class="opts">
-    <div class="seg learn-only" id="read-mode" role="radiogroup" aria-label="読み上げ方">
-      <button data-v="both">英→日</button><button data-v="en">英のみ</button>
-    </div>
-    <label class="speed learn-only">英 <output id="en-rate-out"></output>
-      <input type="range" id="en-rate" min="0.5" max="3" step="0.1">
-    </label>
+    <button id="again" class="chip learn-only" title="今の項目を最初から">🔁 もう一度</button>
+    <button id="t-again" class="chip test-only" title="今の問題を最初から">🔁 もう一度</button>
     <button id="t-hint" class="chip test-only">ヒント</button>
     <button id="t-mic" class="chip mic test-only">🎤 話して答える</button>
     <button id="t-reveal" class="chip primary test-only">答えを見る</button>
@@ -72,7 +73,6 @@
     <button id="t-stop" class="test-only" aria-label="停止">■</button>
     <button id="play" class="play learn-only" aria-label="再生">▶</button>
     <button id="t-replay" class="play test-only" aria-label="スタート">▶</button>
-    <button id="t-pause" class="test-only" aria-label="一時停止">⏸</button>
     <button id="next" class="learn-only" aria-label="次へ">⏭</button>
     <button id="t-next" class="test-only" aria-label="次の問題">⏭</button>
   </div>
