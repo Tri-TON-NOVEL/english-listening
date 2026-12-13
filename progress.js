@@ -36,6 +36,7 @@ export function matchKnown(k, filter) {
     case "known": return !!r?.k;
     case "wrong": return r?.r === 0;
     case "untested": return r?.r == null;
+    case "err": return r?.e != null;
     default: return true;
   }
 }
@@ -92,3 +93,13 @@ export function resetPlays() {
   for (const [k, r] of Object.entries(P)) if (k !== "_") { delete r.p; delete r.pe; }
   save("reset");
 }
+
+// ---- OCR の誤りの報告（e: メモ。空文字でも「誤りあり」） ----
+export const errNote = k => P[k]?.e ?? null;
+export function setErr(k, note) {
+  const r = P[k] ||= {};
+  if (note == null) delete r.e; else r.e = String(note);
+  r.u = Date.now();
+  save();
+}
+export const errList = () => Object.entries(P).filter(([k, r]) => k !== "_" && r.e != null).map(([k, r]) => [k, r.e]);

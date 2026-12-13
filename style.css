@@ -142,3 +142,9 @@ body[data-study="learn"] .test-only, body[data-study="test"] .learn-only { displ
 .ex-btn { border: 1px solid var(--accent); background: var(--surface); color: var(--accent); border-radius: 10px; padding: 6px 12px; font-size: 14px; }
 .ex-btn.sub { border-color: var(--line); color: var(--muted); }
 dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
+.card .meta .errbtn { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; padding: 0 10px; font-size: 13px; color: var(--muted); }
+.card .meta .errbtn[aria-pressed="true"] { background: #d68910; border-color: #d68910; color: #fff; }
+.card .err-note { margin-top: 6px; font-size: 13px; color: #b9770e; background: #fdf2e0; border-radius: 8px; padding: 4px 10px; cursor: pointer; }
+.card .err-edit { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.card .err-edit input { flex: 1; min-width: 200px; padding: 6px 8px; font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--text); }
+@media (prefers-color-scheme: dark) { .card .err-note { background: #4a3510; color: #f5c26b; } }

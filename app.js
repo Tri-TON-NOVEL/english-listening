@@ -4,7 +4,7 @@
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays } from "./progress.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v18"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v19"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -155,7 +155,7 @@ function checkButton(item) {
   const k = keyOf(item), r = getRec(k);
   const rec = r && (r.c || r.x) ? `<span class="rec">テスト ○${r.c || 0} ×${r.x || 0}</span>` : "";
   const n = plays(k);
-  return `<span class="rec">聞いた ${n}回</span>${rec}<button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
+  return `<span class="rec">聞いた ${n}回</span>${rec}<button class="errbtn" data-err aria-pressed="${errNote(k) != null}" title="OCR の読み間違いを記録">⚠ 誤り</button><button class="check" data-check aria-pressed="${isKnown(k)}">✓ 覚えた</button>`;
 }
 
 // テストの問題カード
@@ -210,8 +210,11 @@ function renderCard() {
     renderPosition(); return;
   }
   if (!item) { card.innerHTML = `<p class="empty">この範囲には項目がありません。「範囲」を変えてください。</p>`; renderPosition(); return; }
+  const focused = ["err-note", "ex-draft"].includes(document.activeElement?.id) ? document.activeElement.id : null; // 書いている途中の欄は、描き直しても書き続けられるように
   card.innerHTML = testing() ? renderTest(item) : item.kind === "sentence" ? renderSentence(item.s) : renderWord(item.w);
   card.querySelector(".meta")?.insertAdjacentHTML("beforeend", checkButton(item));
+  card.querySelector(".meta")?.insertAdjacentHTML("afterend", errBlock(item));
+  if (focused && $(focused)) { const el = $(focused); el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); }
   renderPosition();
   renderTestControls();
   updateMediaSession(item);
@@ -232,7 +235,7 @@ function renderSummary() {
   if (ui.mode === "sentence" && f.category) parts.push(f.category);
   if (ui.mode === "word" && f.toeic) parts.push("TOEIC頻出");
   if (ui.mode === "word" && f.ps) parts.push("例文の単語");
-  if (f.known) parts.push({ unknown: "未チェック", known: "覚えた", wrong: "前回×", untested: "未テスト" }[f.known]);
+  if (f.known) parts.push({ unknown: "未チェック", known: "覚えた", wrong: "前回×", untested: "未テスト", err: "誤り記録" }[f.known]);
   if (f.shuffle) parts.push("シャッフル");
   const known = inScope.filter(it => isKnown(keyOf(it))).length;
   const tally = testing() && session.c + session.x ? ` ・ 今回 ○${session.c} ×${session.x}` : "";
@@ -582,6 +585,59 @@ player.addEventListener("card", () => {
   if (exPlaying) { window.speechSynthesis?.cancel(); exPlaying = null; }
   if (exPasting && player.current?.s?.id !== exPasting) exPasting = null;
 });
+
+// ---- OCR の誤りの記録（全端末共通。一覧をコピーしてデータを直すのに使う） ----
+let errEditing = null, errDraft = "";
+function errBlock(item) {
+  const k = keyOf(item), note = errNote(k);
+  if (errEditing === k) return `<div class="err-edit">
+      <input type="text" id="err-note" value="${esc(errDraft)}" placeholder="どこが違うか（例：hve → have、訳の「…」が抜けている）">
+      <button type="button" class="ex-btn" data-err-save>保存</button>
+      ${note != null ? `<button type="button" class="ex-btn sub" data-err-del>記録を消す</button>` : `<button type="button" class="ex-btn sub" data-err-cancel>やめる</button>`}
+    </div>`;
+  if (note == null) return "";
+  return `<div class="err-note" data-err>⚠ 誤り：${esc(note || "（メモなし）")}</div>`;
+}
+$("card").addEventListener("input", e => { if (e.target.id === "err-note") errDraft = e.target.value; });
+$("card").addEventListener("keydown", e => { if (e.target.id === "err-note" && e.key === "Enter") { e.preventDefault(); $("card").querySelector("[data-err-save]")?.click(); } });
+$("card").addEventListener("click", e => {
+  const it = player.current; if (!it) return;
+  const k = keyOf(it);
+  if (e.target.closest("[data-err]")) {
+    if (errEditing === k) { errEditing = null; renderCard(); return; }
+    errEditing = k; errDraft = errNote(k) || ""; renderCard(); $("err-note")?.focus();
+  } else if (e.target.closest("[data-err-save]")) {
+    setErr(k, errDraft.trim()); errEditing = null; renderCard(); renderSummary();
+    $("status").textContent = "誤りを記録しました。";
+  } else if (e.target.closest("[data-err-del]")) {
+    setErr(k, null); errEditing = null; renderCard(); renderSummary();
+  } else if (e.target.closest("[data-err-cancel]")) { errEditing = null; renderCard(); }
+});
+player.addEventListener("card", () => { errEditing = null; });
+
+// 誤りの一覧（コピーして、データを直すときに使う）
+function errReport() {
+  const lines = [];
+  for (const [k, note] of errList().sort((a, b) => a[0].localeCompare(b[0]))) {
+    if (k[0] === "s") {
+      const s = data?.sentenceById.get(k.slice(1));
+      lines.push(`[例文 ${k.slice(1)}] ${s ? s.en + " ／ " + s.ja : ""}\n  メモ: ${note || "（なし）"}`);
+    } else {
+      const w = data?.wordByNo.get(+k.slice(1));
+      lines.push(`[単語 ${k.slice(1).padStart(5, "0")}] ${w ? w.word + " ／ " + w.senses.map(x => (x.pos ? x.pos + " " : "") + x.text).join("；") : ""}\n  メモ: ${note || "（なし）"}`);
+    }
+  }
+  return lines.length ? `OCR の誤り ${lines.length} 件\n\n` + lines.join("\n") : "";
+}
+$("d-errs").onclick = async () => {
+  const text = errReport();
+  const out = $("d-errs-out");
+  if (!text) { out.hidden = false; out.textContent = "記録した誤りはありません（「同期する」を押すと、ほかの端末で記録した分も入ります）。"; return; }
+  out.hidden = false; out.textContent = text;
+  try { await navigator.clipboard.writeText(text); $("d-errs").textContent = "コピーしました"; }
+  catch { $("d-errs").textContent = "コピーできません（下を選んでコピーしてください）"; }
+  setTimeout(() => { $("d-errs").textContent = "OCR の誤りの一覧をコピー"; }, 2500);
+};
 // ---- 範囲ダイアログ ----
 function syncRangeForm() {
   const f = ui[ui.mode];

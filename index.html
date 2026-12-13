@@ -93,6 +93,7 @@
         <option value="known">覚えたものだけ</option>
         <option value="wrong">前回のテストで × のものだけ</option>
         <option value="untested">まだテストしていないものだけ</option>
+        <option value="err">OCR の誤りを記録したものだけ</option>
       </select>
     </label>
     <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
@@ -189,6 +190,12 @@
       <label>dist フォルダ <input type="file" id="d-dist" webkitdirectory multiple></label>
       <label>Sounds フォルダ <input type="file" id="d-sounds" webkitdirectory multiple></label>
       <button type="button" id="d-upload">Google Drive に保存</button>
+    </fieldset>
+    <fieldset>
+      <legend>OCR の誤り</legend>
+      <p class="hint">カードの「⚠ 誤り」で記録したものの一覧です。コピーして渡してもらえれば、データを直して作り直します。</p>
+      <button type="button" id="d-errs">OCR の誤りの一覧をコピー</button>
+      <pre id="d-errs-out" class="diag" hidden></pre>
     </fieldset>
     <fieldset>
       <legend>Google の設定</legend>
