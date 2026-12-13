@@ -4,7 +4,7 @@
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems } from "./progress.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems, snapshot, restoreRec } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
@@ -13,10 +13,11 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v45"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v46"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
+let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 if (settings.readMode === "ja") settings.readMode = "both"; // 「日のみ」はなくした
 const ui = {
@@ -222,6 +223,8 @@ function renderTestControls() {
   $("t-replay").textContent = started ? "▶ 再生" : "▶ スタート"; $("t-replay").classList.toggle("primary", !started);
   $("t-pause").textContent = paused ? "▶ 再開" : "⏸ 一時停止"; $("t-pause").setAttribute("aria-pressed", String(paused));
   { const it = player.current, on = !!it && isKnown(keyOf(it)); $("t-known").setAttribute("aria-pressed", String(on)); $("t-known").classList.toggle("on", on); $("t-known").textContent = on ? "✓ 覚えた（済）" : "✓ 覚えた"; }
+  $("t-right").disabled = $("t-wrong").disabled = !tstate.open; // 答え（または判定）を見る前は押せない（押し間違いで記録しないように）
+  $("t-undo").hidden = !lastJudge;
   $("t-reveal").disabled = tstate.open;
   $("t-reveal").textContent = dictating() ? "答え合わせ" : "答えを見る";
 }
@@ -316,8 +319,9 @@ let paused = false, resumeFn = null;
 const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); $("status").textContent = "⏸ 一時停止中。「▶ 再開」で続けます。"; return true; } return false; };
 const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; stopVoiceAudio(); };
 const playTest = (it, lang) => {
-  if (lang === "en") addPlay(keyOf(it));
   const p = player.playOnce(it, lang);
+  // 聞いた回数は、英語が最後まで流れたときだけ数える（押し間違えてすぐ止めたものは数えない）
+  if (lang === "en") p.then(() => { const a = player.once, src = a.src; a.addEventListener("ended", () => { if (a.src === src) addPlay(keyOf(it)); }, { once: true }); });
   if (lang === "en" && autoShadow() && !tstate.open && !tstate.result && !rec) {
     const tok = ++autoToken;
     p.then(() => player.once.addEventListener("ended", () => {
@@ -346,6 +350,7 @@ function judge(ok) {
   // 言えなかった・書けなかった単語（例文は印の付いた語、単語はその語そのもの）
   const r = tstate.result;
   const missed = r?.exp ? r.exp.filter((w, i) => !r.hit[i]) : !ok && it.kind === "word" && settings.testDir !== "en-ja" ? [tokens(it.w.word).join(" ")] : [];
+  lastJudge = { k, prev: snapshot(k), index: player.index, ok }; // 押し間違えたときに「↩ 取り消し」で戻せるように
   record(k, ok, settings.testDir, missed, r && r.heard ? { score: r.score, heard: r.heard } : null);
   if (settings.testAutoCheck) setKnown(k, ok);
   session[ok ? "c" : "x"]++;
@@ -536,9 +541,14 @@ player.addEventListener("state", () => {
   renderControls();
   if ("mediaSession" in navigator) navigator.mediaSession.playbackState = player.playing ? "playing" : "paused";
 });
+let enKey = null;
+// 手で前へ・次へ・位置を変えたときは、途中だった英語を「聞いた」に数えない
+for (const m of ["go", "jump", "stop", "pause"]) { const orig = player[m].bind(player); player[m] = (...a) => { enKey = null; return orig(...a); }; }
 player.addEventListener("step", e => {
+  // 聞いた回数は、英語が最後まで流れて次へ移ったときだけ数える（途中で止めた・飛ばしたものは数えない）
+  if (step === "en" && e.detail !== "en" && player.playing && enKey) addPlay(enKey);
+  if (e.detail === "en" && step !== "en") enKey = player.current ? keyOf(player.current) : null; // 英語が始まった項目（終わるころには次の項目に移っていることがある）
   step = e.detail;
-  if (step && step === (settings.readMode === "ja" ? "ja" : "en") && player.current) addPlay(keyOf(player.current));
   if (step === "ja" && settings.jaDisplay === "tap") revealed = true; // 日本語を読み上げたら表示する
   renderCard();
   $("status").textContent = step === "en" ? "英語" : step === "ja" ? "日本語" : "";
@@ -1176,4 +1186,15 @@ $("lc-all").onclick = () => {
   if (!keys.length) { alert("一覧に項目がありません。"); return; }
   if (!confirm(`一覧の ${keys.length} 件から ${fl.names} を消しますか？（全端末から消えます。元に戻せません）`)) return;
   clearItems(keys, fl.fields); afterClear();
+};
+// 直前の ○ × を取り消す（記録を押す前の状態に戻し、その問題へ戻る）
+$("t-undo").onclick = () => {
+  const j = lastJudge; if (!j) return;
+  lastJudge = null; cancelAuto();
+  restoreRec(j.k, j.prev);
+  session[j.ok ? "c" : "x"] = Math.max(0, session[j.ok ? "c" : "x"] - 1);
+  renderSummary();
+  const i = player.items.findIndex(it => keyOf(it) === j.k);
+  if (i >= 0 && i !== player.index) player.jump(i); else renderCard();
+  $("status").textContent = `直前の ${j.ok ? "○" : "×"} を取り消しました。`;
 };

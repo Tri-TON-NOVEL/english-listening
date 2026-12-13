@@ -127,3 +127,13 @@ export function clearItems(keys, fields) {
   }
   save();
 }
+
+// ---- テストの ○ × の取り消し（押し間違いを元に戻す）。聞いた回数はそのまま ----
+export const snapshot = k => P[k] ? JSON.parse(JSON.stringify(P[k])) : null;
+export function restoreRec(k, prev) {
+  const cur = P[k] || {}, r = prev ? { ...prev } : {};
+  for (const f of ["p", "pe", "pt"]) { if (cur[f] != null) r[f] = cur[f]; else delete r[f]; }
+  r.u = Date.now(); // 取り消したことも同期で伝える
+  P[k] = r;
+  save();
+}
