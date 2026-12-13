@@ -62,7 +62,8 @@ export function mergeProgress(a = {}, b = {}) {
     if (pe >= E) {
       const p = {};
       for (const x of [ra, rb]) if (x?.p && (x.pe || 0) === pe) for (const [d, n] of Object.entries(x.p)) p[d] = Math.max(p[d] || 0, n);
-      if (Object.keys(p).length) { r.p = p; r.pe = pe; r.pt = Math.max(ra?.pt || 0, rb?.pt || 0); }
+      if (Object.keys(p).length) { r.p = p; r.pt = Math.max(ra?.pt || 0, rb?.pt || 0); }
+      if (pe) r.pe = pe; // 項目ごとに消した時刻も伝える（古い回数を戻さない）
     }
     if (Object.keys(r).length) out[k] = r;
   }
@@ -85,14 +86,14 @@ const DEV = localStorage.getItem("uew-device-id") || (() => { const id = Math.ra
 const epoch = () => P._?.pe || 0;
 export function addPlay(k) {
   const r = P[k] ||= {};
-  if ((r.pe || 0) !== epoch()) { r.p = {}; r.pe = epoch(); }
+  if ((r.pe || 0) < epoch()) { r.p = {}; r.pe = epoch(); }
   (r.p ||= {})[DEV] = (r.p[DEV] || 0) + 1;
   r.pt = Date.now();
   save("play");
 }
 export function plays(k) {
   const r = P[k];
-  if (!r?.p || (r.pe || 0) !== epoch()) return 0;
+  if (!r?.p || (r.pe || 0) < epoch()) return 0;
   return Object.values(r.p).reduce((a, b) => a + b, 0);
 }
 export function resetPlays() {
@@ -110,3 +111,14 @@ export function setErr(k, note) {
   save();
 }
 export const errList = () => Object.entries(P).filter(([k, r]) => k !== "_" && r.e != null).map(([k, r]) => [k, r.e]);
+
+// ---- 1項目だけ、テストの記録と聞いた回数を消す（「覚えた」と OCR の誤りのメモは残す） ----
+// 消したことも同期で伝わるように、u（変えた時刻）と pe（聞いた回数を数え直す時刻）を今にする
+export function clearItem(k) {
+  const old = P[k] || {}, now = Date.now();
+  const r = { u: now, pe: now };
+  if (old.k) r.k = 1;
+  if (old.e != null) r.e = old.e;
+  P[k] = r;
+  save();
+}

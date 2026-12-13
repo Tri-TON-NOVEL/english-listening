@@ -116,7 +116,27 @@
 <dialog id="stats-dialog">
   <form method="dialog">
     <h2>成績・苦手</h2>
+    <p><button type="button" id="open-list" class="ex-btn">📋 状態の一覧（覚えたの取り消し・記録のクリア）</button></p>
     <div id="st-body" class="stats"></div>
+    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<!-- 状態の一覧 -->
+<dialog id="list-dialog">
+  <form method="dialog">
+    <h2>状態の一覧</h2>
+    <div class="list-filter">
+      <select id="ls-kind"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
+      <select id="ls-filter">
+        <option value="any">記録のあるもの</option><option value="known">覚えた</option><option value="tested">テストしたもの</option>
+        <option value="weak">苦手（× が ○ と同じか多い）</option><option value="wrong">前回 ×</option><option value="played">聞いたもの</option><option value="err">OCR の誤りあり</option>
+      </select>
+      <select id="ls-sort"><option value="new">新しい順</option><option value="no">番号順</option><option value="x">× が多い順</option></select>
+    </div>
+    <p class="hint" id="ls-count"></p>
+    <div id="ls-body" class="stats statelist"></div>
+    <p class="hint">「記録を消す」は、その項目のテストの ○ × ・聞いた回数・聞き取った文を消します（「覚えた」と OCR の誤りのメモは残ります）。消したことも全端末に同期されます。</p>
     <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
   </form>
 </dialog>

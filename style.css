@@ -164,3 +164,10 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 #stats-dialog { max-height: 90vh; }
 .card .extra { color: #b9770e; text-decoration: line-through; }
 #t-known.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+.list-filter { display: flex; flex-wrap: wrap; gap: 6px; }
+.statelist .ls-row { display: grid; grid-template-columns: auto 1fr auto; gap: 2px 8px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.statelist .ls-known { grid-row: span 2; font-size: 12px; white-space: nowrap; }
+.statelist .ls-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.statelist .ls-meta { grid-column: 2; font-size: 12px; color: var(--muted); }
+.statelist [data-ls-clear] { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; }
+#list-dialog { max-height: 90vh; width: min(640px, 96vw); }

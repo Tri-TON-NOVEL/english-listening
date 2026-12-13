@@ -4,7 +4,7 @@
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList } from "./progress.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItem } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v29"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v30"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -997,10 +997,9 @@ $("open-stats").onclick = () => {
   $("stats-dialog").showModal();
 };
 // 苦手な項目を押したら、その項目を開く（今の範囲に無ければ、範囲を「すべて」に戻す）
-$("st-body").addEventListener("click", e => {
-  const b = e.target.closest("[data-goto]"); if (!b) return;
-  const k = b.dataset.goto, mode = k[0] === "s" ? "sentence" : "word";
-  $("stats-dialog").close();
+$("st-body").addEventListener("click", e => { const b = e.target.closest("[data-goto]"); if (b) { $("stats-dialog").close(); gotoKey(b.dataset.goto); } });
+function gotoKey(k) {
+  const mode = k[0] === "s" ? "sentence" : "word";
   player.stop(); stopListening(true);
   if (ui.mode !== mode) { ui.mode = mode; renderControls(); }
   let items = buildItems(), i = items.findIndex(it => keyOf(it) === k);
@@ -1010,7 +1009,7 @@ $("st-body").addEventListener("click", e => {
     $("status").textContent = "範囲を「すべて」に戻して開きました。";
   }
   ui[mode][idxField()] = Math.max(0, i); saveUi(); reload();
-});
+}
 // マイクの一覧（名前は、マイクの使用を一度許可すると出る）
 async function fillMics(ask = false) {
   const sel = $("s-mic"), want = localStorage.getItem(MIC_KEY) || "";
@@ -1025,3 +1024,56 @@ async function fillMics(ask = false) {
 }
 $("s-mic").addEventListener("change", () => { const v = $("s-mic").value; if (v) localStorage.setItem(MIC_KEY, v); else localStorage.removeItem(MIC_KEY); });
 $("s-mic-load").onclick = () => fillMics(true);
+
+// ---- 状態の一覧（覚えたの取り消し・項目ごとの記録のクリア） ----
+let lsShow = 200;
+function listRows() {
+  const P = allProgress(), kind = $("ls-kind").value, f = $("ls-filter").value, sort = $("ls-sort").value;
+  const rows = [];
+  for (const [k, r] of Object.entries(P)) {
+    if (k === "_" || (kind && k[0] !== kind)) continue;
+    const it = k[0] === "s" ? data.sentenceById?.get(k.slice(1)) && { kind: "sentence", s: data.sentenceById.get(k.slice(1)) } : data.wordByNo.get(+k.slice(1)) && { kind: "word", w: data.wordByNo.get(+k.slice(1)) };
+    if (!it) continue;
+    const n = plays(k), tested = (r.c || 0) + (r.x || 0) > 0;
+    const ok = { any: r.k || tested || n || r.e != null, known: r.k, tested, weak: matchKnown(k, "weak"), wrong: r.r === 0, played: n > 0, err: r.e != null }[f];
+    if (!ok) continue;
+    rows.push({ k, it, r, n, at: Math.max(r.u || 0, r.pt || 0) });
+  }
+  if (sort === "new") rows.sort((a, b) => b.at - a.at);
+  else if (sort === "x") rows.sort((a, b) => (b.r.x || 0) - (a.r.x || 0) || (a.r.c || 0) - (b.r.c || 0));
+  else rows.sort((a, b) => a.k[0] !== b.k[0] ? (a.k[0] === "s" ? -1 : 1) : a.k[0] === "s" ? a.k.localeCompare(b.k) : +a.k.slice(1) - +b.k.slice(1));
+  return rows;
+}
+function renderList() {
+  const rows = listRows();
+  $("ls-count").textContent = `${rows.length} 件`;
+  $("ls-body").innerHTML = rows.slice(0, lsShow).map(({ k, it, r, n, at }) => {
+    const label = it.kind === "sentence" ? `${it.s.id} ${it.s.en}` : `${String(it.w.no).padStart(5, "0")} ${it.w.word}`;
+    const modes = Object.entries(r.m || {}).map(([m, [c, x]]) => `${MODE_NAME[m] || m} ○${c}×${x}`).join("・");
+    return `<div class="ls-row" data-k="${k}">
+      <label class="ls-known"><input type="checkbox" data-ls-known ${r.k ? "checked" : ""}> 覚えた</label>
+      <button type="button" class="linkish ls-label" data-goto="${k}">${esc(label)}</button>
+      <div class="ls-meta">○${r.c || 0} ×${r.x || 0}${r.r != null ? `（前回 ${r.r ? "○" : "×"}）` : ""} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${modes ? `<br>${modes}` : ""}${at ? ` ・ ${new Date(at).toLocaleDateString("ja-JP")}` : ""}</div>
+      <button type="button" class="ex-btn sub" data-ls-clear>記録を消す</button>
+    </div>`;
+  }).join("") + (rows.length > lsShow ? `<p><button type="button" class="ex-btn sub" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
+}
+$("open-list").onclick = () => { if (!data) return; lsShow = 200; $("stats-dialog").close(); renderList(); $("list-dialog").showModal(); };
+for (const id of ["ls-kind", "ls-filter", "ls-sort"]) $(id).addEventListener("change", () => { lsShow = 200; renderList(); });
+$("ls-body").addEventListener("change", e => {
+  if (!e.target.matches("[data-ls-known]")) return;
+  const k = e.target.closest("[data-k]").dataset.k;
+  setKnown(k, e.target.checked); renderSummary(); renderCard();
+});
+$("ls-body").addEventListener("click", e => {
+  if (e.target.closest("[data-ls-more]")) { lsShow += 200; renderList(); return; }
+  const row = e.target.closest("[data-k]"); if (!row) return;
+  const k = row.dataset.k;
+  if (e.target.closest("[data-goto]")) { $("list-dialog").close(); gotoKey(k); return; }
+  if (e.target.closest("[data-ls-clear]")) {
+    const label = row.querySelector(".ls-label").textContent.slice(0, 40);
+    if (!confirm(`「${label}」のテストの記録と聞いた回数を消しますか？（全端末から消えます。元に戻せません）`)) return;
+    clearItem(k); renderList(); renderSummary(); renderCard();
+    $("status").textContent = "記録を消しました。";
+  }
+});
