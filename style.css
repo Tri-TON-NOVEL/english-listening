@@ -264,3 +264,8 @@ dialog .row { flex-wrap: wrap; }
 .seg.dlg-tabs button:nth-child(n+5) { border-bottom: 0; }
 /* 上の範囲の表示を押すと、設定の「範囲」が開く */
 .subbar .range-summary { cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+/* 位置バーの下のレベル番号（押すとそのレベルの最初へ） */
+.position { padding-bottom: 14px; }
+.lv-labels { position: absolute; left: 0; right: 0; top: 100%; height: 14px; margin-top: -4px; }
+.lv-labels button { position: absolute; transform: translateX(-50%); border: 0; background: none; padding: 0 3px; font-size: 10px; line-height: 14px; color: var(--muted); cursor: pointer; }
+.lv-labels button:hover { color: var(--accent); }

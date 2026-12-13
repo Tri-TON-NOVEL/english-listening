@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v63"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v64"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -272,7 +272,12 @@ function preparePos() {
   const N = all.length, x = g => `calc(9px + (100% - 18px) * ${N > 1 ? g / (N - 1) : 0})`;
   const lv = it => it.from ? Math.ceil(it.from / 1000) : it.level; // 例文は番号から、単語はそのまま
   const ticks = [];
-  for (let i = 1; i < N; i++) if (lv(all[i]) !== lv(all[i - 1])) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}" title="Lv${lv(all[i])} から"></i>`);
+  const starts = []; // [そのレベルの最初の番号, レベル]
+  for (let i = 0; i < N; i++) if (!i || lv(all[i]) !== lv(all[i - 1])) starts.push([i, lv(all[i])]);
+  for (const [i] of starts) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}"></i>`);
+  if (N) ticks.push(`<i class="tick" style="left:${x(N - 0.5)}"></i>`); // 最後（Lv12 の終わり）
+  // 各レベルのまん中に番号。押すとそのレベルの最初へ
+  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; return `<button type="button" data-lv-start="${i}" style="left:${x((i + e - 1) / 2)}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
   // 範囲に入っている所を、続いている塊ごとに濃く塗る
   const segs = []; let s = null, prev = -2;
   for (const [g] of posSorted) { if (g !== prev + 1) { if (s !== null) segs.push([s, prev]); s = g; } prev = g; }
@@ -1282,3 +1287,14 @@ function showTab(id, name) {
   d.dispatchEvent(new CustomEvent("tab", { detail: name }));
 }
 for (const t of document.querySelectorAll("dialog .dlg-tabs")) t.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(t.closest("dialog").id, b.dataset.tab); });
+
+// 位置バーの下のレベル番号：押すと、そのレベルの最初（範囲内でいちばん早い項目）へ
+$("lv-labels").addEventListener("click", e => {
+  const b = e.target.closest("[data-lv-start]"); if (!b) return;
+  const g = +b.dataset.lvStart, lv = b.textContent;
+  // そのレベルで範囲に入っている、いちばん早い項目
+  const end = (() => { const nx = b.nextElementSibling; return nx ? +nx.dataset.lvStart : Infinity; })();
+  const hit = posSorted.find(([p]) => p >= g && p < end);
+  if (hit) { player.jump(hit[1]); $("status").textContent = `レベル${lv} の最初です。`; }
+  else { player.jump(nearestInRange(g)); $("status").textContent = `レベル${lv} は今の範囲に入っていません（いちばん近い所へ移りました）。`; }
+});
