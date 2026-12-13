@@ -21,7 +21,12 @@
   <button class="icon" id="open-settings" aria-label="設定">設定</button>
 </header>
 
-<section class="range-summary" id="range-summary"></section>
+<section class="subbar">
+  <div class="seg" id="study" role="radiogroup" aria-label="学習かテストか">
+    <button data-v="learn">学習</button><button data-v="test">テスト</button>
+  </div>
+  <span class="range-summary" id="range-summary"></span>
+</section>
 
 <main id="card" class="card" aria-live="polite"></main>
 
@@ -31,6 +36,7 @@
 </section>
 
 <footer class="controls">
+  <div class="learn-only">
   <div class="quick">
     <div class="seg" id="read-mode" role="radiogroup" aria-label="読み上げ方">
       <button data-v="both">英→日</button><button data-v="en">英のみ</button><button data-v="ja">日のみ</button>
@@ -43,6 +49,21 @@
     <button id="prev" aria-label="前へ">⏮</button>
     <button id="play" class="play" aria-label="再生">▶</button>
     <button id="next" aria-label="次へ">⏭</button>
+  </div>
+  </div>
+  <div class="test-only test-controls">
+    <div class="t-row">
+      <button id="t-replay" aria-label="問題をもう一度聞く">🔊 もう一度</button>
+      <button id="t-hint">ヒント</button>
+      <button id="t-mic" class="mic">🎤 話して答える</button>
+      <button id="t-reveal" class="primary">答えを見る</button>
+    </div>
+    <div class="t-row">
+      <button id="t-prev" class="nav" aria-label="前の問題">⏮</button>
+      <button id="t-wrong" class="judge wrong">× 不正解</button>
+      <button id="t-right" class="judge right">○ 正解</button>
+      <button id="t-next" class="nav" aria-label="次の問題">⏭</button>
+    </div>
   </div>
   <div class="status" id="status"></div>
 </footer>
@@ -64,6 +85,15 @@
     </label>
     <label class="only-word"><input type="checkbox" id="r-toeic"> TOEIC頻出の単語だけ</label>
     <label class="only-word"><input type="checkbox" id="r-ps"> 例文（PS）の単語だけ</label>
+    <label>覚えたチェック・テスト結果
+      <select id="r-known">
+        <option value="">すべて</option>
+        <option value="unknown">まだ覚えていないものだけ</option>
+        <option value="known">覚えたものだけ</option>
+        <option value="wrong">前回のテストで × のものだけ</option>
+        <option value="untested">まだテストしていないものだけ</option>
+      </select>
+    </label>
     <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
     <p class="hint" id="r-count"></p>
     <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
@@ -102,6 +132,17 @@
         <select id="s-ja-display"><option value="always">いつも表示</option><option value="tap">タップで表示</option><option value="hide">表示しない</option></select>
       </label>
       <label><input type="checkbox" id="s-bold"> 例文の見出し語を太字にする</label>
+    </fieldset>
+    <fieldset>
+      <legend>テスト</legend>
+      <label>出題のしかた
+        <select id="s-test-dir">
+          <option value="en-ja">英語を見て・聞いて、意味を答える</option>
+          <option value="ja-en">日本語を見て・聞いて、英語を答える（音声入力で判定できます）</option>
+        </select>
+      </label>
+      <label><input type="checkbox" id="s-test-speak"> 問題と答えを読み上げる</label>
+      <label><input type="checkbox" id="s-test-autocheck"> 正解なら「覚えた」を付け、不正解なら外す</label>
     </fieldset>
     <p class="hint">日本語はPCで作った音声（dist/ja）を使います。</p>
     <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
