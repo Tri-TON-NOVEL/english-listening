@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v28"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v29"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -212,6 +212,8 @@ function renderTestControls() {
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
+  $("t-pause").textContent = paused ? "▶ 再開" : "⏸ 一時停止"; $("t-pause").setAttribute("aria-pressed", String(paused));
+  { const it = player.current, on = !!it && isKnown(keyOf(it)); $("t-known").setAttribute("aria-pressed", String(on)); $("t-known").classList.toggle("on", on); $("t-known").textContent = on ? "✓ 覚えた（済）" : "✓ 覚えた"; }
   $("t-reveal").disabled = tstate.open;
   $("t-reveal").textContent = dictating() ? "答え合わせ" : "答えを見る";
 }
@@ -292,7 +294,7 @@ player.addEventListener("card", () => {
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
   renderCard();
-  if (testing() && (settings.testSpeak || autoShadow()) && userActed) speakPrompt();
+  if (testing() && (settings.testSpeak || autoShadow()) && userActed && !holdOr(speakPrompt)) speakPrompt();
   if (testing() && dictating()) $("dict-input")?.focus();
 });
 
@@ -301,6 +303,9 @@ let userActed = false; // 画面を触る前は音を出さない（ブラウザ
 // ボタンを使わないシャドーイング：英語が流れ終わったら自動で録音し、「音声の長さ × 倍」で止めて自動で判定する
 const autoShadow = () => testing() && shadowing() && !settings.shadowButton && !!getSR();
 let autoToken = 0, autoTimer = null;
+// 一時停止：音声はその場で止める。自動のシャドーイングは区切り（音声が流れ終わった後・判定の後）で止まり、「再開」で続きから
+let paused = false, resumeFn = null;
+const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); $("status").textContent = "⏸ 一時停止中。「▶ 再開」で続けます。"; return true; } return false; };
 const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; };
 const playTest = (it, lang) => {
   if (lang === "en") addPlay(keyOf(it));
@@ -310,7 +315,8 @@ const playTest = (it, lang) => {
     p.then(() => player.once.addEventListener("ended", () => {
       if (tok !== autoToken || player.current !== it || tstate.open || rec) return;
       const a = player.once, sec = (a.duration / (a.playbackRate || 1)) * settings.shadowFactor;
-      listen(false, Math.max(2, Number.isFinite(sec) ? sec : 4) + 0.5); // 認識の立ち上がり分を少し足す
+      const go = () => listen(false, Math.max(2, Number.isFinite(sec) ? sec : 4) + 0.5); // 認識の立ち上がり分を少し足す
+      if (!holdOr(go)) go();
     }, { once: true }));
   }
 };
@@ -391,7 +397,8 @@ function listen(retry = false, autoSec = 0) {
       if (tok !== autoToken || player.current !== it) return;
       tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts.length ? alts : [""]) : judgeWord(it.w.word, alts.length ? alts : [""]);
       tstate.open = true; tstate.auto = true; renderCard();
-      autoTimer = setTimeout(() => { if (tok === autoToken && player.current === it && tstate.result) judge(tstate.result.ok); }, 3000);
+      const next = () => { if (tok === autoToken && player.current === it && tstate.result) judge(tstate.result.ok); };
+      if (!holdOr(next)) autoTimer = setTimeout(() => { autoTimer = null; if (!holdOr(next)) next(); }, 3000);
       return;
     }
     if (alts.length) {
@@ -426,10 +433,34 @@ async function startWithMic(r) {
 }
 
 document.addEventListener("pointerdown", () => { userActed = true; }, { capture: true, once: true });
-$("t-replay").onclick = speakPrompt;
+$("t-replay").onclick = () => {
+  cancelAuto(); stopListening(true); paused = false; resumeFn = null; $("status").textContent = "";
+  if (autoShadow() && tstate.auto) { Object.assign(tstate, { open: false, result: null, auto: false, interim: "" }); renderCard(); } // 自動の判定のあとなら、もう一度言い直す
+  speakPrompt();
+};
+$("t-pause").onclick = () => {
+  if (paused) { // 再開
+    paused = false; const fn = resumeFn; resumeFn = null; $("status").textContent = "";
+    if (fn) fn(); else if (player.once.src && player.once.paused && player.once.currentTime > 0 && !player.once.ended) player.once.play().catch(() => {});
+    window.speechSynthesis?.resume(); renderTestControls(); return;
+  }
+  paused = true;
+  if (!autoShadow() || !rec) { if (!player.once.paused && !autoShadow()) player.once.pause(); window.speechSynthesis?.pause(); } // 音声はその場で止める（自動のシャドーイングは流れ終わるまで待つ）
+  if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; const it = player.current; holdOr(() => { if (player.current === it && tstate.result) judge(tstate.result.ok); }); }
+  else $("status").textContent = autoShadow() && (rec || !player.once.paused) ? "⏸ 区切りのいいところで止めます…" : "⏸ 一時停止中。「▶ 再開」で続けます。";
+  renderTestControls();
+};
+// 停止：流れている音・録音・自動で次へ進む流れを、すべて止める
+$("t-stop").onclick = () => {
+  paused = false; resumeFn = null;
+  cancelAuto(); stopListening(true); player.pause(); window.speechSynthesis?.cancel();
+  tstate.listening = false; tstate.autoUntil = 0; renderCard();
+  $("status").textContent = autoShadow() ? "止めました。「▶ 再生」でこの問題から再開します。" : "止めました。";
+};
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
 $("t-reveal").onclick = reveal;
 $("t-mic").onclick = () => listen();
+$("t-known").onclick = () => { const it = player.current; if (!it) return; const k = keyOf(it), on = !isKnown(k); setKnown(k, on); $("status").textContent = on ? "完全に覚えた、にしました（「範囲」→「まだ覚えていないもの」で出なくなります）。" : "覚えたを外しました。"; renderCard(); renderSummary(); };
 $("t-right").onclick = () => judge(true);
 $("t-wrong").onclick = () => judge(false);
 $("t-prev").onclick = () => player.go(-1);
