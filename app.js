@@ -13,8 +13,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v64"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v65"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
+const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
 let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
@@ -23,11 +24,13 @@ if (settings.readMode === "ja") settings.readMode = "both"; // 「日のみ」�
 const ui = {
   mode: "sentence",
   study: "learn", // learn: 学習 / test: テスト
-  sentence: { level: "", from: "", to: "", category: "", known: "", shuffle: false, seed: 1, index: 0, tindex: 0 },
-  word: { level: "", from: "", to: "", toeic: false, ps: false, known: "", shuffle: false, seed: 1, index: 0, tindex: 0 },
+  sentence: { levels: ALL_LV(), from: "", to: "", category: "", known: "", shuffle: false, seed: 1, index: 0, tindex: 0 },
+  word: { levels: ALL_LV(), from: "", to: "", toeic: false, ps: false, known: "", shuffle: false, seed: 1, index: 0, tindex: 0 },
   ...JSON.parse(localStorage.getItem(UKEY) || "{}")
 };
 const saveSettings = () => localStorage.setItem(SKEY, JSON.stringify(settings));
+// 前の版の「レベル1つだけ」（level）を、チェックのレベル（levels）に直す
+for (const m of ["sentence", "word"]) { const f = ui[m]; if (!Array.isArray(f.levels)) f.levels = f.level ? [+f.level] : ALL_LV(); delete f.level; }
 const saveUi = () => localStorage.setItem(UKEY, JSON.stringify(ui));
 
 const player = new Player(settings);
@@ -55,7 +58,7 @@ function availableLevels() {
 let levelsOnDevice = null;
 function inRange(no, f) {
   if (levelsOnDevice && !levelsOnDevice.has(Math.ceil(no / 1000))) return false;
-  if (f.level && Math.ceil(no / 1000) !== +f.level) return false;
+  if (!f.levels.includes(Math.ceil(no / 1000))) return false;
   if (f.from && no < +f.from) return false;
   if (f.to && no > +f.to) return false;
   return true;
@@ -277,7 +280,7 @@ function preparePos() {
   for (const [i] of starts) ticks.push(`<i class="tick" style="left:${x(i - 0.5)}"></i>`);
   if (N) ticks.push(`<i class="tick" style="left:${x(N - 0.5)}"></i>`); // 最後（Lv12 の終わり）
   // 各レベルのまん中に番号。押すとそのレベルの最初へ
-  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; return `<button type="button" data-lv-start="${i}" style="left:${x((i + e - 1) / 2)}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
+  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${x((i + e - 1) / 2)}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
   // 範囲に入っている所を、続いている塊ごとに濃く塗る
   const segs = []; let s = null, prev = -2;
   for (const [g] of posSorted) { if (g !== prev + 1) { if (s !== null) segs.push([s, prev]); s = g; } prev = g; }
@@ -304,7 +307,7 @@ function renderPosition() {
 function renderSummary() {
   const f = ui[ui.mode];
   const parts = [];
-  parts.push(f.level ? "レベル" + f.level : "全レベル");
+  parts.push(fmtLevels(f.levels));
   if (f.from || f.to) parts.push(`${f.from || 1}〜${f.to || 12000}`);
   if (ui.mode === "sentence" && f.category) parts.push(f.category);
   if (ui.mode === "word" && f.toeic) parts.push("TOEIC頻出");
@@ -314,7 +317,7 @@ function renderSummary() {
   const known = inScope.filter(it => isKnown(keyOf(it))).length;
   const tally = testing() && session.c + session.x ? ` ・ 今回 ○${session.c} ×${session.x}` : "";
   $("range-summary").textContent = parts.join(" ・ ") + ` （${player.items.length}件・覚えた ${known}/${inScope.length}）` + tally;
-  $("r-count").textContent = `${player.items.length}件`;
+  $("r-count").textContent = ui[ui.mode].levels.length ? `${player.items.length}件` : "0件（レベルを1つ以上チェックしてください）";
 }
 
 function renderControls() {
@@ -632,7 +635,12 @@ player.addEventListener("step", e => { if (e.detail === "en") enAt = Date.now();
 function learnPrev() { if (player.playing && Date.now() - enAt > 2000) player.jump(player.index, true); else player.go(-1); }
 $("prev").onclick = learnPrev;
 $("next").onclick = () => player.go(1);
-$("pos-slider").oninput = e => { const i = nearestInRange(+e.target.value); if (i !== player.index) player.jump(i); else e.target.value = posAll[i]; };
+// 範囲の外（淡い所）では動かない。濃い所の上だけで動く（つまみの幅ぶんの余裕あり）
+$("pos-slider").oninput = e => {
+  const g = +e.target.value, i = nearestInRange(g), slack = Math.max(1, Math.round(fullList().length * 0.012));
+  if (Math.abs(posAll[i] - g) > slack) { e.target.value = posAll[player.index] ?? 0; return; }
+  if (i !== player.index) player.jump(i);
+};
 $("pos-slider").onchange = e => { e.target.value = posAll[player.index] ?? 0; }; // 離したら、つまみを今の項目の所へ
 // レベルの先頭へ・次のレベルへ（今の範囲の中で。範囲がひとつのレベルなら、範囲を次のレベルに変える）
 const levelOf = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
@@ -649,7 +657,7 @@ $("lv-prev").onclick = () => {
   while (j > 0 && levelOf(items[j - 1]) === lv) j--; // 今のレベルの先頭
   if (j > 0) { const plv = levelOf(items[j - 1]); let i = j - 1; while (i > 0 && levelOf(items[i - 1]) === plv) i--; player.jump(i); $("status").textContent = `レベル${plv} の先頭です。`; return; }
   const f = ui[ui.mode];
-  if (f.level && +f.level > 1) { player.stop(); f.level = String(+f.level - 1); f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.level} にしました。`; return; }
+  if (f.levels.length === 1 && f.levels[0] > 1) { player.stop(); f.levels = [f.levels[0] - 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.levels[0]} にしました。`; return; }
   $("status").textContent = "この範囲に、前のレベルはありません。";
 };
 $("lv-next").onclick = () => {
@@ -657,7 +665,7 @@ $("lv-next").onclick = () => {
   const lv = levelOf(cur), i = items.findIndex((it, j) => j > player.index && levelOf(it) > lv);
   if (i >= 0) { player.jump(i); $("status").textContent = `レベル${levelOf(items[i])} の先頭です。`; return; }
   const f = ui[ui.mode];
-  if (f.level && +f.level < 12) { player.stop(); f.level = String(+f.level + 1); f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.level} にしました。`; return; }
+  if (f.levels.length === 1 && f.levels[0] < 12) { player.stop(); f.levels = [f.levels[0] + 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.levels[0]} にしました。`; return; }
   $("status").textContent = "この範囲に、次のレベルはありません。";
 };
 $("en-rate").oninput = e => { settings.enRate = +e.target.value; saveSettings(); renderControls(); syncSettingsForm(); };
@@ -924,14 +932,15 @@ $("d-errs").onclick = async () => {
 // ---- 範囲ダイアログ ----
 function syncRangeForm() {
   const f = ui[ui.mode];
-  $("r-level").value = f.level; $("r-from").value = f.from; $("r-to").value = f.to;
+  for (const c of $("r-levels").querySelectorAll("input")) c.checked = f.levels.includes(+c.value);
+  $("r-from").value = f.from; $("r-to").value = f.to;
   $("r-known").value = f.known || "";   $("r-category").value = f.category || ""; $("r-toeic").checked = !!f.toeic; $("r-ps").checked = !!f.ps; $("r-shuffle").checked = !!f.shuffle;
 }
 $("range-summary").onclick = () => openSettings("range"); // 上の範囲の表示を押しても開く
-for (const id of ["r-level", "r-from", "r-to", "r-category", "r-toeic", "r-ps", "r-known", "r-shuffle"]) {
+for (const id of ["r-levels", "r-from", "r-to", "r-category", "r-toeic", "r-ps", "r-known", "r-shuffle"]) {
   $(id).addEventListener("change", () => {
     const f = ui[ui.mode];
-    f.level = $("r-level").value; f.from = $("r-from").value; f.to = $("r-to").value; f.known = $("r-known").value;
+    f.levels = [...$("r-levels").querySelectorAll("input:checked")].map(c => +c.value); f.from = $("r-from").value; f.to = $("r-to").value; f.known = $("r-known").value;
     if (ui.mode === "sentence") f.category = $("r-category").value;
     else { f.toeic = $("r-toeic").checked; f.ps = $("r-ps").checked; }
     if (f.shuffle !== $("r-shuffle").checked) { f.shuffle = $("r-shuffle").checked; f.seed = Date.now() % 1e9; }
@@ -1066,8 +1075,8 @@ $("d-clear").onclick = async () => {
 };
 
 function setupFilters() {
-  $("r-level").length = 1; $("r-category").length = 1;
-  for (let i = 1; i <= 12; i++) $("r-level").insertAdjacentHTML("beforeend", `<option value="${i}">レベル ${i}（${(i - 1) * 1000 + 1}〜${i * 1000}）</option>`);
+  $("r-category").length = 1;
+  $("r-levels").innerHTML = ALL_LV().map(i => `<label title="${(i - 1) * 1000 + 1}〜${i * 1000}"><input type="checkbox" id="r-lv-${i}" value="${i}"> ${i}</label>`).join("");
   for (const c of data.categories) $("r-category").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`);
 }
 
@@ -1177,7 +1186,7 @@ function gotoKey(k) {
   if (ui.mode !== mode) { ui.mode = mode; renderControls(); }
   let items = buildItems(), i = items.findIndex(it => keyOf(it) === k);
   if (i < 0) {
-    Object.assign(ui[mode], { level: "", from: "", to: "", category: "", toeic: false, ps: false, known: "" });
+    Object.assign(ui[mode], { levels: ALL_LV(), from: "", to: "", category: "", toeic: false, ps: false, known: "" });
     items = buildItems(); i = items.findIndex(it => keyOf(it) === k);
     $("status").textContent = "範囲を「すべて」に戻して開きました。";
   }
@@ -1296,5 +1305,20 @@ $("lv-labels").addEventListener("click", e => {
   const end = (() => { const nx = b.nextElementSibling; return nx ? +nx.dataset.lvStart : Infinity; })();
   const hit = posSorted.find(([p]) => p >= g && p < end);
   if (hit) { player.jump(hit[1]); $("status").textContent = `レベル${lv} の最初です。`; }
-  else { player.jump(nearestInRange(g)); $("status").textContent = `レベル${lv} は今の範囲に入っていません（いちばん近い所へ移りました）。`; }
+  else $("status").textContent = `レベル${lv} は今の範囲に入っていません（設定の「範囲」でチェックすると選べます）。`; // 範囲の外へは動かない
 });
+
+// 範囲のレベルの表し方：全部なら「全レベル」、続いている所は「1〜3」、ほかは「・」でつなぐ
+function fmtLevels(L) {
+  const a = [...L].sort((x, y) => x - y);
+  if (a.length === 12) return "全レベル";
+  if (!a.length) return "レベルなし";
+  const out = []; let s = a[0], p = a[0];
+  for (const x of [...a.slice(1), null]) { if (x === p + 1) { p = x; continue; } out.push(s === p ? `${s}` : p === s + 1 ? `${s}・${p}` : `${s}〜${p}`); s = p = x; }
+  return "レベル" + out.join("・");
+}
+// 範囲のレベル：全部チェック・全部外す
+for (const [id, on] of [["r-lv-all", true], ["r-lv-none", false]]) $(id).onclick = () => {
+  for (const c of $("r-levels").querySelectorAll("input")) c.checked = on;
+  $("r-levels").dispatchEvent(new Event("change"));
+};

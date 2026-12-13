@@ -106,7 +106,8 @@
       <p class="hint" id="r-count"></p>
       <fieldset>
         <legend>どこを</legend>
-        <label>レベル <select id="r-level"><option value="">すべて</option></select></label>
+        <div class="lv-pick"><span>レベル</span><button type="button" class="btn small" id="r-lv-all">全部チェック</button><button type="button" class="btn small" id="r-lv-none">全部外す</button></div>
+        <div class="lv-checks" id="r-levels" role="group" aria-label="レベル"></div>
         <div class="row">
           <label>番号 <input type="number" id="r-from" min="1" max="12000" inputmode="numeric"></label>
           <span>〜</span>
