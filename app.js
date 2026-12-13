@@ -13,8 +13,10 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v37"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v38"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
+// テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
+let started = false;
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
   mode: "sentence",
@@ -216,6 +218,7 @@ function renderTestControls() {
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
+  $("t-replay").textContent = started ? "▶ 再生" : "▶ スタート"; $("t-replay").classList.toggle("primary", !started);
   $("t-pause").textContent = paused ? "▶ 再開" : "⏸ 一時停止"; $("t-pause").setAttribute("aria-pressed", String(paused));
   { const it = player.current, on = !!it && isKnown(keyOf(it)); $("t-known").setAttribute("aria-pressed", String(on)); $("t-known").classList.toggle("on", on); $("t-known").textContent = on ? "✓ 覚えた（済）" : "✓ 覚えた"; }
   $("t-reveal").disabled = tstate.open;
@@ -298,12 +301,12 @@ player.addEventListener("card", () => {
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
   renderCard();
-  if (testing() && (settings.testSpeak || autoShadow()) && userActed && !holdOr(speakPrompt)) speakPrompt();
+  if (testing() && started && (settings.testSpeak || autoShadow()) && !holdOr(speakPrompt)) speakPrompt();
   if (testing() && dictating()) $("dict-input")?.focus();
 });
 
 // ---- テストの操作 ----
-let userActed = false; // 画面を触る前は音を出さない（ブラウザが許さないため）
+let userActed = false; // 画面を触る前は音を出さない（ブラウザが許さないため） 
 // ボタンを使わないシャドーイング：英語が流れ終わったら自動で録音し、「音声の長さ × 倍」で止めて自動で判定する
 const autoShadow = () => testing() && shadowing() && !settings.shadowButton && !!getSR();
 let autoToken = 0, autoTimer = null;
@@ -438,7 +441,7 @@ async function startWithMic(r) {
 
 document.addEventListener("pointerdown", () => { userActed = true; }, { capture: true, once: true });
 $("t-replay").onclick = () => {
-  cancelAuto(); stopListening(true); paused = false; resumeFn = null; $("status").textContent = "";
+  cancelAuto(); stopListening(true); paused = false; resumeFn = null; $("status").textContent = ""; started = true;
   if (autoShadow() && tstate.auto) { Object.assign(tstate, { open: false, result: null, auto: false, interim: "" }); renderCard(); } // 自動の判定のあとなら、もう一度言い直す
   speakPrompt();
 };
@@ -456,10 +459,10 @@ $("t-pause").onclick = () => {
 };
 // 停止：流れている音・録音・自動で次へ進む流れを、すべて止める
 $("t-stop").onclick = () => {
-  paused = false; resumeFn = null;
+  paused = false; resumeFn = null; started = false;
   cancelAuto(); stopListening(true); player.pause(); window.speechSynthesis?.cancel();
   tstate.listening = false; tstate.autoUntil = 0; renderCard();
-  $("status").textContent = autoShadow() ? "止めました。「▶ 再生」でこの問題から再開します。" : "止めました。";
+  $("status").textContent = autoShadow() ? "止めました。「▶ スタート」でこの問題から始めます。" : "止めました。";
 };
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
 $("t-reveal").onclick = reveal;
@@ -470,6 +473,7 @@ $("t-wrong").onclick = () => judge(false);
 $("t-prev").onclick = () => player.go(-1);
 $("t-next").onclick = () => player.go(1);
 $("study").onclick = e => {
+  started = false; cancelAuto();
   const v = e.target.dataset?.v;
   if (!v || v === ui.study) return;
   player.stop(); stopListening(true);
@@ -501,6 +505,15 @@ $("lv-top").onclick = () => {
   while (i > 0 && levelOf(items[i - 1]) === lv) i--;
   if (i !== player.index) player.jump(i);
   $("status").textContent = `レベル${lv} の先頭です。`;
+};
+$("lv-prev").onclick = () => {
+  const items = player.items, cur = player.current; if (!cur) return;
+  const lv = levelOf(cur); let j = player.index;
+  while (j > 0 && levelOf(items[j - 1]) === lv) j--; // 今のレベルの先頭
+  if (j > 0) { const plv = levelOf(items[j - 1]); let i = j - 1; while (i > 0 && levelOf(items[i - 1]) === plv) i--; player.jump(i); $("status").textContent = `レベル${plv} の先頭です。`; return; }
+  const f = ui[ui.mode];
+  if (f.level && +f.level > 1) { player.stop(); f.level = String(+f.level - 1); f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.level} にしました。`; return; }
+  $("status").textContent = "この範囲に、前のレベルはありません。";
 };
 $("lv-next").onclick = () => {
   const items = player.items, cur = player.current; if (!cur) return;
@@ -953,6 +966,7 @@ $("s-ja-voice-test").onclick = () => {
 };
 // 出題のしかた（画面上部。テストのときだけ出る）
 $("test-dir").onclick = e => {
+  started = false; cancelAuto();
   const v = e.target.dataset?.v;
   if (!v || v === settings.testDir) return;
   settings.testDir = v; saveSettings();
