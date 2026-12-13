@@ -23,8 +23,10 @@ export function setKnown(k, on) {
 
 // mode: 出題のしかた（en-ja / ja-en / shadow / dict）。missed: 言えなかった・書けなかった単語
 //   m: { 出題のしかた: [正解数, 不正解数] } / mc: { 単語: 間違えた回数 }
-export function record(k, ok, mode = "", missed = []) {
+// attempt: { score, heard }（音声・入力で答えたとき）。h に直近 5 回ぶんを残す（同期するファイルが大きくなりすぎないように）：[時刻, 出題, 正解1/0, 一致%, 聞き取った・入力した文]
+export function record(k, ok, mode = "", missed = [], attempt = null) {
   const r = P[k] ||= {};
+  if (attempt) { (r.h ||= []).push([Date.now(), mode, ok ? 1 : 0, Math.round((attempt.score || 0) * 100), String(attempt.heard || "").slice(0, 200)]); if (r.h.length > 5) r.h.splice(0, r.h.length - 5); }
   if (ok) r.c = (r.c || 0) + 1; else r.x = (r.x || 0) + 1;
   if (mode) { const m = (r.m ||= {})[mode] ||= [0, 0]; m[ok ? 0 : 1]++; }
   if (missed.length) { r.mc ||= {}; for (const w of missed) r.mc[w] = (r.mc[w] || 0) + 1; }

@@ -162,3 +162,4 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 .stats .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .stats .chip { font-family: Georgia, serif; font-size: 14px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); }
 #stats-dialog { max-height: 90vh; }
+.card .extra { color: #b9770e; text-decoration: line-through; }

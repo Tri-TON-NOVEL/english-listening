@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v23"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v24"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -188,14 +188,19 @@ function renderTest(item) {
     const html = `<p class="en">${i === r.exp.length ? marked.join(" ") : esc(en)}</p>`;
     if (shadowing()) prompt = html; else if (dictating()) answer = html + jaHtml; else if (!askEn()) answer = html;
   }
-  const how = dictating() ? "入力" : "聞き取り";
+  const how = dictating() ? "あなたの入力" : "聞き取り";
+  // 聞き取った（入力した）文にも、問題と合わなかった語に印を付ける
+  let heardHtml = esc(r?.heard || "（聞き取れませんでした）");
+  if (r?.gotHit && r.heard) { let j = 0; heardHtml = r.heard.split(/\s+/).map(w => { const n = tokens(w).length; const ok = r.gotHit.slice(j, j + n).every(Boolean); j += n; return ok ? esc(w) : `<span class="extra">${esc(w)}</span>`; }).join(" "); }
+  const last = (getRec(keyOf(item))?.h || []).filter(h => h[1] === settings.testDir).at(-1);
+  const lastHtml = last && !r && !tstate.listening ? `<p class="hint">前回：${last[3]}%（${new Date(last[0]).toLocaleDateString("ja-JP")}）${shadowing() ? "「" + esc(last[4]) + "」" : ""}</p>` : "";
   const heard = tstate.listening ? `<div class="heard"><span class="listening">● 聞いています…</span> ${esc(tstate.interim)}</div>`
-    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}${dictating() ? "" : `<br>${how}: ${esc(r.heard || "（聞き取れませんでした）")}`}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
+    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>${how}: ${heardHtml}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
   return `
     <div class="meta">${meta}</div>
     ${prompt}
     ${!askEn() && tstate.hint && !tstate.open ? `<p class="hintline">${esc(hintOf(en))}</p>` : ""}
-    ${heard}
+    ${heard}${lastHtml}
     ${tstate.open ? `<div class="answer">${answer}</div>` : `<div class="answer closed" data-reveal>？ 答え（タップで表示）</div>`}`;
 }
 function renderTestControls() {
@@ -312,7 +317,7 @@ function judge(ok) {
   // 言えなかった・書けなかった単語（例文は印の付いた語、単語はその語そのもの）
   const r = tstate.result;
   const missed = r?.exp ? r.exp.filter((w, i) => !r.hit[i]) : !ok && it.kind === "word" && settings.testDir !== "en-ja" ? [tokens(it.w.word).join(" ")] : [];
-  record(k, ok, settings.testDir, missed);
+  record(k, ok, settings.testDir, missed, r && r.heard ? { score: r.score, heard: r.heard } : null);
   if (settings.testAutoCheck) setKnown(k, ok);
   session[ok ? "c" : "x"]++;
   renderSummary();
@@ -869,7 +874,8 @@ function statsHtml() {
     L.n++; if (r?.k) L.known++;
     if (!r || !(r.c || r.x)) continue;
     L.c += r.c || 0; L.x += r.x || 0;
-    for (const [m, [c, x]] of Object.entries(r.m || {})) { const M = byMode[m + "|" + it.kind] ||= { c: 0, x: 0 }; M.c += c; M.x += x; }
+    for (const [m, [c, x]] of Object.entries(r.m || {})) { const M = byMode[m + "|" + it.kind] ||= { c: 0, x: 0, s: 0, n: 0 }; M.c += c; M.x += x; }
+    for (const h of r.h || []) { const M = byMode[h[1] + "|" + it.kind]; if (M) { M.s += h[3]; M.n++; } }
     if (it.kind === "sentence") { const C = byCat[it.s.category] ||= { c: 0, x: 0 }; C.c += r.c || 0; C.x += r.x || 0; }
     if ((r.x || 0) > 0) weak.push({ it, k, c: r.c || 0, x: r.x || 0 });
     for (const [w, n] of Object.entries(r.mc || {})) missed[w] = (missed[w] || 0) + n;
@@ -877,7 +883,7 @@ function statsHtml() {
   const rows = (list, head) => `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${list.join("")}</table>`;
   const modeRows = Object.keys(MODE_NAME).flatMap(m => ["sentence", "word"].map(kind => {
     const M = byMode[m + "|" + kind]; if (!M) return "";
-    return `<tr><td>${MODE_NAME[m]}</td><td>${kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td></tr>`;
+    return `<tr><td>${MODE_NAME[m]}</td><td>${kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td><td>${M.n && kind === "sentence" ? Math.round(M.s / M.n) + "%" : "-"}</td></tr>`;
   })).filter(Boolean);
   const levelRows = Object.entries(byLevel).sort((a, b) => a[0] - b[0])
     .map(([lv, L]) => `<tr><td>レベル${lv}</td><td>${L.c + L.x}</td><td>${pct(L.c, L.x)}</td><td>${L.known}/${L.n}</td></tr>`);
@@ -892,7 +898,7 @@ function statsHtml() {
   const missedList = Object.entries(missed).filter(([w]) => !SMALL.has(w)).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([w, n]) => `<span class="chip">${esc(w)} <b>×${n}</b></span>`);
   if (!modeRows.length) return `<p class="hint">まだテストの記録がありません。「テスト」で ○ × を付けると、ここに成績と苦手が出ます（記録は「同期する」で全端末共通）。</p>`;
   return `
-    <h3>出題のしかた別</h3>${rows(modeRows, ["出題", "種類", "回答数", "正答率"])}
+    <h3>出題のしかた別</h3>${rows(modeRows, ["出題", "種類", "回答数", "正答率", "平均一致"])}
     <h3>レベル別</h3>${rows(levelRows, ["レベル", "回答数", "正答率", "覚えた"])}
     ${catRows.length ? `<h3>正答率の低いカテゴリ（例文）</h3>${rows(catRows, ["カテゴリ", "回答数", "正答率"])}` : ""}
     <h3>苦手な例文・単語（× が多い順）</h3><ul class="weak">${weakList.join("") || "<li class='hint'>なし</li>"}</ul>
