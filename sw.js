@@ -3,7 +3,7 @@
 // ブラウザの HTTP キャッシュ（GitHub Pages は約10分）を使わず、毎回サーバーに確かめるので、push した直後から新しい版になる。
 // 書籍データ（単語データ・音声）はここでは扱わない（Drive 連携で端末に保存する）。
 // ファイルを変えたら CACHE の番号を上げる（app.js の APP_VERSION も合わせる）。
-const CACHE = "uew-app-v8";
+const CACHE = "uew-app-v9";
 const FILES = ["./", "index.html", "style.css", "app.js", "player.js", "data.js", "text.js", "drive.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
