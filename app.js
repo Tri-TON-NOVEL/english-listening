@@ -9,6 +9,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
+export const APP_VERSION = "v8"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -301,6 +302,7 @@ function renderDevice() {
 }
 function openData() {
   $("d-client").value = localStorage.getItem(CLIENT_KEY) || "";
+  $("d-version").textContent = APP_VERSION;
   // フォルダを選べない端末（iPhone / iPad）ではアップロード欄を出さない
   $("d-upload-box").hidden = !("webkitdirectory" in document.createElement("input")) || /iPhone|iPad|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
@@ -344,6 +346,7 @@ $("d-test").onclick = async () => {
   try {
     const last = localStorage.getItem("uew-last-error");
     if (last) { const e = JSON.parse(last); log(`前回のエラー（${e.at}）: ${e.name} ${e.status} ${e.message}`); }
+    log(`アプリの版: ${APP_VERSION}`);
     log(`選んだファイル: dist ${$("d-dist").files.length} 件 / Sounds ${$("d-sounds").files.length} 件`);
     await diagnose(clientId, log, [...$("d-dist").files, ...$("d-sounds").files]);
   } catch (e) { log("NG  予期しないエラー：" + e.name + " " + e.message); }
@@ -382,7 +385,13 @@ function setupFilters() {
 // ---- 起動 ----
 (async () => {
   renderControls();
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+  if ("serviceWorker" in navigator) {
+    // 新しい sw.js に替わったら、新しいファイルで画面を一度だけ読み直す（すでに制御されていた場合のみ）
+    const had = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
+  }
   data = await loadData();
   if (!data) { renderCard(); renderSummary(); return; }
   setupFilters();
