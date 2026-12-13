@@ -8,18 +8,19 @@ import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange,
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
+import { Music, addTracks, listTracks, removeTrack, clearTracks } from "./music.js";
 
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v71"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v72"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
 let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
-const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, shadowHideEn: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}"), loopOne: false }; // loopOne（1つだけ繰り返す）は開くたびにオフ
+const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, shadowHideEn: false, bgmVol: 30, bgmRepeat: "all", bgmIndex: 0, ...JSON.parse(localStorage.getItem(SKEY) || "{}"), loopOne: false }; // loopOne（1つだけ繰り返す）は開くたびにオフ
 if (settings.readMode === "ja") settings.readMode = "both"; // 「日のみ」はなくした
 const ui = {
   mode: "sentence",
@@ -989,7 +990,7 @@ settings.shadowHideEn = $("s-shadow-hide-en").checked; settings.myVoice = $("s-m
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (/^(d|r|ls|lc)-/.test(e.target.id)) return; // データ・範囲・一覧の欄は再生の設定ではない
+  if (/^(d|r|ls|lc|m)-/.test(e.target.id)) return; // データ・範囲・一覧・音楽の欄は英語の再生の設定ではない
   if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-shadow-hide-en", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
@@ -1340,3 +1341,55 @@ function spreadLvLabels() {
   }
 }
 window.addEventListener("resize", () => requestAnimationFrame(spreadLvLabels));
+
+// ---- 音楽（BGM）：英語とは別に流す。聞いた回数などの記録には一切関係しない ----
+const music = new Music(settings);
+music.addEventListener("save", () => saveSettings());
+music.addEventListener("error", e => { $("status").textContent = "音楽を流せませんでした：" + e.detail; });
+const BGM_NAME = { off: "くり返しなし（最後で止まる）", all: "全曲くり返す", one: "1曲くり返す" };
+function renderMusic() {
+  const on = music.playing;
+  $("bgm-play").textContent = on ? "⏸" : "▶"; $("bgm-play").setAttribute("aria-label", on ? "音楽を一時停止" : "音楽を再生");
+  const r = settings.bgmRepeat || "all";
+  $("bgm-repeat").innerHTML = repeatIcon(r); $("bgm-repeat").classList.toggle("on", r !== "off");
+  $("bgm-repeat").setAttribute("aria-label", "くり返し：" + BGM_NAME[r]); $("bgm-repeat").title = BGM_NAME[r] + "（押すたびに切り替わる）";
+  $("bgm-title").textContent = music.tracks.length ? `${music.index + 1}/${music.tracks.length} ${music.current?.name || ""}` : "曲がありません（設定 → 音楽 で追加）";
+  $("bgm-open").classList.toggle("on", on);
+}
+music.addEventListener("change", renderMusic);
+$("bgm-open").onclick = () => {
+  const open = $("bgmbar").hidden; $("bgmbar").hidden = !open; $("bgm-open").setAttribute("aria-expanded", String(open));
+  if (open && !music.tracks.length) music.reload();
+};
+$("bgm-play").onclick = async () => { if (!(await music.toggle())) openSettings("music"); };
+$("bgm-prev").onclick = () => music.go(-1);
+$("bgm-next").onclick = () => music.go(1);
+$("bgm-repeat").onclick = () => { settings.bgmRepeat = { off: "all", all: "one", one: "off" }[settings.bgmRepeat || "all"]; saveSettings(); renderMusic(); };
+// 設定 → 音楽
+function renderMusicSettings() {
+  $("m-vol").value = settings.bgmVol; $("m-vol-out").textContent = settings.bgmVol + "%";
+  $("m-list").innerHTML = music.tracks.map((t, i) => `<li${i === music.index ? ' class="now"' : ""}><span>${esc(t.name)}</span><span class="hint">${(t.size / 1048576).toFixed(1)}MB</span><button type="button" class="btn small" data-m-del="${t.id}">消す</button></li>`).join("");
+  $("m-clear").hidden = !music.tracks.length;
+}
+$("settings-dialog").addEventListener("tab", e => { if (e.detail === "music") music.reload().then(renderMusicSettings); });
+music.addEventListener("change", () => { if ($("settings-dialog").open && $("settings-dialog").dataset.tab === "music") renderMusicSettings(); });
+$("m-vol").oninput = e => { settings.bgmVol = +e.target.value; $("m-vol-out").textContent = settings.bgmVol + "%"; music.applyVolume(); saveSettings(); };
+$("m-files").onchange = async e => {
+  const files = [...e.target.files]; e.target.value = "";
+  if (!files.length) return;
+  $("m-status").textContent = `${files.length} 曲を保存しています…`;
+  try { const n = await addTracks(files); await music.reload(); $("m-status").textContent = `${n} 曲を追加しました（同じ曲は入れ直していません）。`; }
+  catch (err) { $("m-status").textContent = "保存できませんでした：" + err.message; }
+  renderMusicSettings();
+};
+$("m-list").addEventListener("click", async e => {
+  const b = e.target.closest("[data-m-del]"); if (!b) return;
+  const cur = music.current?.id === b.dataset.mDel;
+  if (cur) music.stop();
+  await removeTrack(b.dataset.mDel); await music.reload(); renderMusicSettings();
+});
+$("m-clear").onclick = async () => {
+  if (!confirm("保存した曲をすべて、この端末から消します。よろしいですか？")) return;
+  music.stop(); await clearTracks(); await music.reload(); renderMusicSettings();
+};
+music.reload();

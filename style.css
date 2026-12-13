@@ -284,3 +284,24 @@ dialog .row { flex-wrap: wrap; }
 .card .meta .pos-frac { flex: none; width: 10ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
 .card .meta .pos-frac .den { color: var(--muted); font-weight: normal; }
 .card .meta .errbtn { margin-left: auto; }
+/* 設定のタブは 5つ×2段（範囲 成績 一覧 再生 テスト ／ 解説 音楽 データ その他） */
+.seg.dlg-tabs { grid-template-columns: repeat(5, 1fr); }
+.seg.dlg-tabs button:nth-child(4n) { border-right: 1px solid var(--line); }
+.seg.dlg-tabs button:nth-child(5n) { border-right: 0; }
+.seg.dlg-tabs button:nth-child(n+5) { border-bottom: 1px solid var(--line); }
+.seg.dlg-tabs button:nth-child(n+6) { border-bottom: 0; }
+/* 音楽（BGM） */
+.subbar .bgm-btn { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+.subbar .bgm-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+.bgmbar { display: flex; align-items: center; gap: 6px; padding: 2px 12px 6px; max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
+.bgmbar > button:not(.chip) { border: 0; background: none; font-size: 20px; width: 34px; height: 34px; color: var(--text); }
+.bgmbar .bgm-play { border: 1px solid var(--accent) !important; border-radius: 50%; color: var(--accent) !important; font-size: 16px !important; }
+.bgmbar .chip.repeat-btn { padding: 0 8px; }
+.bgmbar .chip.repeat-btn svg { width: 32px; height: 24px; }
+.bgm-title { flex: 1; min-width: 0; font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.file-btn { display: inline-block; cursor: pointer; }
+.m-list { margin: 8px 0; padding-left: 1.6em; font-size: 13px; max-height: 40vh; overflow: auto; }
+.m-list li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
+.m-list li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.m-list li.now span:first-child { color: var(--accent); font-weight: 600; }
+.subbar .bgm-btn { font-size: 15px; padding: 0 10px; line-height: 24px; }
