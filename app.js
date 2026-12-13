@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v66"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v67"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -100,14 +100,16 @@ const dictating = () => settings.testDir === "dict"; // 英語を聞いて、キ
 function boldWords(s) {
   let html = esc(s.en);
   if (!settings.bold) return html;
+  const marks = [];
   for (const no of s.words) {
     const w = data.wordByNo.get(no); if (!w) continue;
     const base = w.word.toLowerCase();
     const stem = base.length > 4 ? base.replace(/(e|y)$/, "") : base;
     const re = new RegExp("\\b(" + stem.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "[a-z]*)\\b", "i");
-    html = html.replace(re, "<b>$1</b>");
+    html = html.replace(re, m => { marks.push([no, m, w.word]); return "\u0001" + (marks.length - 1) + "\u0002"; }); // いったん印に置き換え、あとで太字に（入れたタグの中の文字に、次の単語が当たらないように）
   }
-  return html;
+  // 見出し語は太字にし、押すとその単語の音声
+  return html.replace(/\u0001(\d+)\u0002/g, (_, k) => { const [no, m, word] = marks[+k]; return `<b data-play-word="${no}" title="押すと「${esc(word)}」を再生">${m}</b>`; });
 }
 const posTag = p => p ? `<span class="pos">${esc(p)}</span>` : "";
 const jaClass = () => settings.jaDisplay !== "tap" ? "ja" : revealed ? "ja open" : "ja hidden"; // タップで表示：押すたびに開く ⇔ 閉じる

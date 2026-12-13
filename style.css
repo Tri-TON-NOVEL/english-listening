@@ -278,3 +278,4 @@ dialog .row { flex-wrap: wrap; }
 .lv-labels button.out { opacity: .4; }
 .position { padding-top: 12px; }
 .lv-labels button.up { top: -32px; }
+.card .en b[data-play-word] { cursor: pointer; }
