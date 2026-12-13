@@ -157,26 +157,35 @@ async function hash(text) {
 const mb = n => (n / 1048576).toFixed(n < 10485760 ? 1 : 0) + "MB";
 const kb = n => n >= 1048576 ? (n / 1048576) + "MB" : (n / 1024) + "KB";
 
+// 切れ端をダウンロードしてつなぐ。1つずつだと1回ごとの待ち時間がかさむので、同時に GET_PARALLEL 本ずつ受け取る
+const GET_PARALLEL = 6;
 async function getPieces(token, pieces, onBytes = null) {
-  const total = pieces.reduce((a, p) => a + p[1], 0);
+  const starts = []; let total = 0;
+  for (const [, size] of pieces) { starts.push(total); total += size; }
   const buf = new Uint8Array(total);
-  let off = 0;
-  for (const [id, size] of pieces) {
-    const start = off;
+  const got = new Array(pieces.length).fill(0);
+  let sum = 0, next = 0, stop = null;
+  async function one(i) {
+    const [id, size] = pieces[i], start = starts[i];
     await retry(async () => {
-      off = start;
+      sum -= got[i]; got[i] = 0;
       const r = await api(API + "/" + id + "?alt=media", token);
       const reader = r.body.getReader();
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
-        if (off + value.length > start + size) throw new Error("ダウンロードしたデータの大きさが合いません。");
-        buf.set(value, off); off += value.length;
-        onBytes?.(off);
+        if (got[i] + value.length > size) throw new Error("ダウンロードしたデータの大きさが合いません。");
+        buf.set(value, start + got[i]); got[i] += value.length; sum += value.length;
+        onBytes?.(sum);
       }
-      if (off !== start + size) throw new Error("ダウンロードが途中で切れました。");
-    }, msg => onBytes?.(off, msg));
+      if (got[i] !== size) throw new Error("ダウンロードが途中で切れました。");
+    }, msg => onBytes?.(sum, msg));
   }
+  async function worker() {
+    while (next < pieces.length && !stop) { const i = next++; try { await one(i); } catch (e) { stop ||= e; } }
+  }
+  await Promise.all(Array.from({ length: Math.min(GET_PARALLEL, pieces.length) }, worker));
+  if (stop) throw stop;
   return buf;
 }
 
