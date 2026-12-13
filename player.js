@@ -130,8 +130,8 @@ async function buildChunk(items, from, st, maxSec, signal, single = false) {
     }
     if (len / SR === t0) silence(0.3); // 音声がない項目も一瞬は表示する
     timeline.push({ t0, t1: len / SR, index, step: "item" });
-    index++;
-    if (single || !st.continuous) { index = -1; break; }
+    if (!st.loopOne || single) index++; // 1つだけ繰り返すときは、同じ項目をつなげ続ける
+    if (single || (!st.continuous && !st.loopOne)) { index = -1; break; }
     if (index >= items.length && st.loop) index = 0;
     if (index >= items.length) { index = -1; break; }
     silence(st.interval);

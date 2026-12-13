@@ -238,3 +238,4 @@ dialog .row { flex-wrap: wrap; }
 .card .ja.open { cursor: pointer; }
 .card .ja.open::after { content: "　▲ 閉じる"; color: var(--muted); font-size: 12px; white-space: nowrap; }
 .card .en.hidden-en { color: var(--muted); letter-spacing: 2px; }
+.chip#loop-one.on { background: var(--accent); border-color: var(--accent); color: #fff; }
