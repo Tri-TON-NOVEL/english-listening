@@ -13,9 +13,9 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v27"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v28"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
-const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
+const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
   mode: "sentence",
   study: "learn", // learn: 学習 / test: テスト
@@ -194,8 +194,8 @@ function renderTest(item) {
   if (r?.gotHit && r.heard) { let j = 0; heardHtml = r.heard.split(/\s+/).map(w => { const n = tokens(w).length; const ok = r.gotHit.slice(j, j + n).every(Boolean); j += n; return ok ? esc(w) : `<span class="extra">${esc(w)}</span>`; }).join(" "); }
   const last = (getRec(keyOf(item))?.h || []).filter(h => h[1] === settings.testDir).at(-1);
   const lastHtml = last && !r && !tstate.listening ? `<p class="hint">前回：${last[3]}%（${new Date(last[0]).toLocaleDateString("ja-JP")}）${shadowing() ? "「" + esc(last[4]) + "」" : ""}</p>` : "";
-  const heard = tstate.listening ? `<div class="heard"><span class="listening">● 聞いています…</span> ${esc(tstate.interim)}</div>`
-    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>${how}: ${heardHtml}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
+  const heard = tstate.listening ? `<div class="heard"><span class="listening">● ${tstate.autoUntil ? `録音中（約 ${Math.round((tstate.autoUntil - Date.now()) / 1000)} 秒）` : "聞いています…"}</span> ${esc(tstate.interim)}</div>`
+    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>${how}: ${heardHtml}<br><small>${tstate.auto ? `自動で ${r.ok ? "○" : "×"} を記録して次へ進みます。判定が違うときは、すぐもう一方を押してください。` : `合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。`}</small></div>` : "";
   return `
     <div class="meta">${meta}</div>
     ${prompt}
@@ -208,7 +208,7 @@ function renderTestControls() {
   const r = tstate.result;
   $("t-right").classList.toggle("suggest", !!r?.ok);
   $("t-wrong").classList.toggle("suggest", !!r && !r.ok);
-  $("t-mic").hidden = (askEn() && !shadowing()) || !getSR();
+  $("t-mic").hidden = (askEn() && !shadowing()) || !getSR() || (autoShadow() && !tstate.listening);
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
@@ -288,17 +288,32 @@ if ("mediaSession" in navigator) {
 // ---- イベント ----
 player.addEventListener("card", () => {
   revealed = false;
-  stopListening(true);
+  stopListening(true); cancelAuto();
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
   renderCard();
-  if (testing() && settings.testSpeak && userActed) speakPrompt();
+  if (testing() && (settings.testSpeak || autoShadow()) && userActed) speakPrompt();
   if (testing() && dictating()) $("dict-input")?.focus();
 });
 
 // ---- テストの操作 ----
 let userActed = false; // 画面を触る前は音を出さない（ブラウザが許さないため）
-const playTest = (it, lang) => { if (lang === "en") addPlay(keyOf(it)); player.playOnce(it, lang); };
+// ボタンを使わないシャドーイング：英語が流れ終わったら自動で録音し、「音声の長さ × 倍」で止めて自動で判定する
+const autoShadow = () => testing() && shadowing() && !settings.shadowButton && !!getSR();
+let autoToken = 0, autoTimer = null;
+const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; };
+const playTest = (it, lang) => {
+  if (lang === "en") addPlay(keyOf(it));
+  const p = player.playOnce(it, lang);
+  if (lang === "en" && autoShadow() && !tstate.open && !tstate.result && !rec) {
+    const tok = ++autoToken;
+    p.then(() => player.once.addEventListener("ended", () => {
+      if (tok !== autoToken || player.current !== it || tstate.open || rec) return;
+      const a = player.once, sec = (a.duration / (a.playbackRate || 1)) * settings.shadowFactor;
+      listen(false, Math.max(2, Number.isFinite(sec) ? sec : 4) + 0.5); // 認識の立ち上がり分を少し足す
+    }, { once: true }));
+  }
+};
 const speakPrompt = () => { const it = player.current; if (it) playTest(it, askEn() ? "en" : "ja"); };
 function reveal() {
   if (tstate.open) return;
@@ -336,14 +351,19 @@ function stopListening(cancel = false) {
 }
 // iPhone の注意：音声を流している最中・直後に音声認識を始めると「aborted」で止まることがある。
 //   → 始める前に音を止める。始めてすぐ aborted になったら、少し待って新しく作り直し、1回だけやり直す。
-function listen(retry = false) {
+function listen(retry = false, autoSec = 0) {
   if (rec && !retry) { stopListening(); return; }
+  if (!autoSec) cancelAuto();
   const it = player.current; if (!it) return;
   player.pause(); window.speechSynthesis?.cancel();
   const SR = getSR(); const r = new SR();
-  r.lang = "en-US"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = false;
+  r.lang = "en-US"; r.interimResults = true; r.maxAlternatives = 5; r.continuous = !!autoSec; // 自動のときは、途中で黙っても決めた時間まで聞く
   let alts = [], startedAt = 0, again = false;
-  r.onstart = () => { startedAt = Date.now(); };
+  const tok = autoToken;
+  r.onstart = () => {
+    startedAt = Date.now();
+    if (autoSec) { tstate.autoUntil = Date.now() + autoSec * 1000; renderCard(); const tick = setInterval(() => { if (rec !== r) clearInterval(tick); else renderCard(); }, 1000); setTimeout(() => { if (rec === r) try { r.stop(); } catch {} }, autoSec * 1000); }
+  };
   r.onresult = e => {
     const res = [...e.results];
     if (res.length === 1) alts = [...res[0]].map(a => a.transcript);
@@ -363,10 +383,17 @@ function listen(retry = false) {
     if (rec === r) rec = null;
     if (again) { // すぐ止まったので、少し待って作り直す
       rec = r; // 待っている間に押されても二重に始めない
-      setTimeout(() => { if (rec === r) { rec = null; listen(true); } }, 700);
+      setTimeout(() => { if (rec === r) { rec = null; listen(true, autoSec); } }, 700);
       return;
     }
-    tstate.listening = false;
+    tstate.listening = false; tstate.autoUntil = 0;
+    if (autoSec) { // 自動：聞き取れなくても × として判定し、少し結果を見せてから記録して次へ
+      if (tok !== autoToken || player.current !== it) return;
+      tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts.length ? alts : [""]) : judgeWord(it.w.word, alts.length ? alts : [""]);
+      tstate.open = true; tstate.auto = true; renderCard();
+      autoTimer = setTimeout(() => { if (tok === autoToken && player.current === it && tstate.result) judge(tstate.result.ok); }, 3000);
+      return;
+    }
     if (alts.length) {
       tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, alts) : judgeWord(it.w.word, alts);
       tstate.open = true;
@@ -718,7 +745,7 @@ function syncSettingsForm() {
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
-$("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck;
+$("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck; $("s-shadow-button").checked = settings.shadowButton; $("s-shadow-factor").value = settings.shadowFactor;
 }
 $("open-settings").onclick = () => { syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; $("settings-dialog").showModal(); };
 const num = (v, lo, hi, d) => { const x = parseFloat(v); return Number.isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
@@ -730,7 +757,7 @@ $("settings-dialog").addEventListener("input", () => {
   settings.continuous = $("s-continuous").checked; settings.loop = $("s-loop").checked;
   settings.sentenceTake = +$("s-take").value; settings.wordJaScope = $("s-ja-scope").value;
   settings.jaDisplay = $("s-ja-display").value; settings.bold = $("s-bold").checked;
-settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked;
+settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked; settings.shadowButton = $("s-shadow-button").checked; settings.shadowFactor = Math.min(5, Math.max(1, parseFloat($("s-shadow-factor").value) || 1.5));
   saveSettings();
   $("s-en-rate-out").textContent = settings.enRate.toFixed(1) + "×";
   $("s-ja-rate-out").textContent = settings.jaRate.toFixed(1) + "×";
@@ -738,7 +765,7 @@ settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-te
 });
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
-  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
