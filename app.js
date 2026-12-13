@@ -4,7 +4,7 @@
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
-import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItem } from "./progress.js";
+import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v32"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v34"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -1074,7 +1074,7 @@ function renderList() {
       <label class="ls-known"><input type="checkbox" data-ls-known ${r.k ? "checked" : ""}> 覚えた</label>
       <button type="button" class="linkish ls-label" data-goto="${k}">${esc(label)}</button>
       <div class="ls-meta">○${r.c || 0} ×${r.x || 0}${r.r != null ? `（前回 ${r.r ? "○" : "×"}）` : ""} ・ 聞いた ${n}回${r.e != null ? " ・ ⚠ 誤り" : ""}${r.t ? `<br>最後にテスト: ${lastTest(r)}` : ""}${r.pt && n ? `${r.t ? " ・ " : "<br>"}最後に聞いた: ${when(r.pt)}` : ""}${modes ? `<br>${modes}` : ""}</div>
-      <button type="button" class="ex-btn sub" data-ls-clear>記録を消す</button>
+      <button type="button" class="ex-btn sub" data-ls-clear>消す</button>
     </div>`;
   }).join("") + (rows.length > lsShow ? `<p><button type="button" class="ex-btn sub" data-ls-more>さらに表示（残り ${rows.length - lsShow} 件）</button></p>` : "") || `<p class="hint">該当する項目はありません。</p>`;
 }
@@ -1091,9 +1091,24 @@ $("ls-body").addEventListener("click", e => {
   const k = row.dataset.k;
   if (e.target.closest("[data-goto]")) { $("list-dialog").close(); gotoKey(k); return; }
   if (e.target.closest("[data-ls-clear]")) {
+    const fl = clearFields(); if (!fl) return;
     const label = row.querySelector(".ls-label").textContent.slice(0, 40);
-    if (!confirm(`「${label}」のテストの記録と聞いた回数を消しますか？（全端末から消えます。元に戻せません）`)) return;
-    clearItem(k); renderList(); renderSummary(); renderCard();
-    $("status").textContent = "記録を消しました。";
+    if (!confirm(`「${label}」の ${fl.names} を消しますか？（全端末から消えます。元に戻せません）`)) return;
+    clearItems([k], fl.fields); afterClear();
   }
 });
+const CLEAR_NAMES = { plays: "聞いた回数", test: "テストの成績", known: "覚えた", err: "OCR の誤り" };
+function clearFields() {
+  const fields = {}; for (const f of Object.keys(CLEAR_NAMES)) if ($("lc-" + f).checked) fields[f] = true;
+  const names = Object.keys(fields).map(f => CLEAR_NAMES[f]).join("・");
+  if (!names) { alert("消す記録を上でチェックしてください。"); return null; }
+  return { fields, names };
+}
+function afterClear() { renderList(); renderSummary(); renderCard(); $("status").textContent = "記録を消しました。"; }
+$("lc-all").onclick = () => {
+  const fl = clearFields(); if (!fl) return;
+  const keys = listRows().map(x => x.k);
+  if (!keys.length) { alert("一覧に項目がありません。"); return; }
+  if (!confirm(`一覧の ${keys.length} 件から ${fl.names} を消しますか？（全端末から消えます。元に戻せません）`)) return;
+  clearItems(keys, fl.fields); afterClear();
+};

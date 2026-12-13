@@ -127,8 +127,9 @@
 <!-- 状態の一覧 -->
 <dialog id="list-dialog">
   <form method="dialog">
-    <h2>状態の一覧</h2>
-    <div class="list-filter">
+    <div class="ls-head">
+      <div class="ls-title"><h2>状態の一覧</h2><button value="ok" class="primary">閉じる</button></div>
+      <div class="list-filter">
       <select id="ls-kind"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
       <select id="ls-filter">
         <option value="any">記録のあるもの</option><option value="known">覚えた</option><option value="tested">テストしたもの</option>
@@ -136,10 +137,18 @@
       </select>
       <select id="ls-sort"><option value="new">新しい順</option><option value="no">番号順</option><option value="x">× が多い順</option></select>
     </div>
-    <p class="hint" id="ls-count"></p>
+      <p class="hint" id="ls-count"></p>
+    </div>
     <div id="ls-body" class="stats statelist"></div>
-    <p class="hint">「記録を消す」は、その項目のテストの ○ × ・聞いた回数・聞き取った文を消します（「覚えた」と OCR の誤りのメモは残ります）。消したことも全端末に同期されます。</p>
-    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
+    <fieldset class="ls-clear">
+      <legend>消す記録</legend>
+      <label><input type="checkbox" id="lc-plays" checked> 聞いた回数</label>
+      <label><input type="checkbox" id="lc-test"> テストの成績（○×・出題のしかた別・聞き取った文）</label>
+      <label><input type="checkbox" id="lc-known"> 覚えた</label>
+      <label><input type="checkbox" id="lc-err"> OCR の誤り</label>
+      <p><button type="button" id="lc-all" class="ex-btn">一覧のすべてから消す</button></p>
+      <p class="hint">チェックした記録だけを 0（なし）にします。各行の「消す」はその項目だけ、「一覧のすべてから消す」は今の絞り込みで出ている全部です。消したことは全端末に同期されます。</p>
+    </fieldset>
   </form>
 </dialog>
 

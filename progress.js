@@ -113,13 +113,17 @@ export function setErr(k, note) {
 }
 export const errList = () => Object.entries(P).filter(([k, r]) => k !== "_" && r.e != null).map(([k, r]) => [k, r.e]);
 
-// ---- 1項目だけ、テストの記録と聞いた回数を消す（「覚えた」と OCR の誤りのメモは残す） ----
-// 消したことも同期で伝わるように、u（変えた時刻）と pe（聞いた回数を数え直す時刻）を今にする
-export function clearItem(k) {
-  const old = P[k] || {}, now = Date.now();
-  const r = { u: now, pe: now };
-  if (old.k) r.k = 1;
-  if (old.e != null) r.e = old.e;
-  P[k] = r;
+// ---- 選んだ記録だけを消す（項目ごと・まとめて） ----
+// fields: plays 聞いた回数 / test テストの成績（○×・出題のしかた別・前回・聞き取った文・間違えた単語） / known 覚えた / err OCR の誤り
+// 消したことも同期で伝わるように、u（変えた時刻）や pe（聞いた回数を数え直す時刻）を今にする
+export function clearItems(keys, fields) {
+  const now = Date.now();
+  for (const k of keys) {
+    const r = P[k]; if (!r) continue;
+    if (fields.plays) { delete r.p; delete r.pt; r.pe = now; }
+    if (fields.test) { for (const f of ["c", "x", "r", "t", "tm", "m", "mc", "h"]) delete r[f]; r.u = now; }
+    if (fields.known) { delete r.k; r.u = now; }
+    if (fields.err) { delete r.e; r.u = now; }
+  }
   save();
 }

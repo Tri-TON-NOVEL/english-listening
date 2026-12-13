@@ -172,3 +172,8 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 .statelist [data-ls-clear] { grid-column: 3; grid-row: 1 / span 2; font-size: 12px; }
 #list-dialog { max-height: 90vh; width: min(640px, 96vw); }
 .position .lv-btn { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
+.ls-clear label { display: block; font-size: 14px; }
+#list-dialog form { padding-top: 0; }
+#list-dialog .ls-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
+#list-dialog .ls-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+#list-dialog .ls-title h2 { margin: 0; }
