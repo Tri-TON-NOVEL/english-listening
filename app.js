@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v21"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v23"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 const ui = {
@@ -86,6 +86,7 @@ let tstate = { open: false, hint: false, listening: false, result: null, interim
 const testing = () => ui.study === "test";
 const askEn = () => settings.testDir !== "ja-en"; // 英語を見て意味を答える（シャドーイングも英語が問題）
 const shadowing = () => settings.testDir === "shadow"; // 英語を聞いて、まねして言う
+const dictating = () => settings.testDir === "dict"; // 英語を聞いて、キーボードで書き取る
 
 // ---- 表示 ----
 function boldWords(s) {
@@ -171,20 +172,25 @@ function renderTest(item) {
   const enHtml = isS ? `<p class="en">${esc(en)}</p>` : `<p class="word">${esc(en)}</p><div class="ipa">${item.w.ipa ? "[" + esc(item.w.ipa) + "]" : ""}</div>`;
   const jaHtml = isS ? `<p class="ja prompt">${esc(item.s.ja)}</p>`
     : `<ul class="senses ja prompt">${item.w.senses.map(s => `<li>${posTag(s.pos)}${esc(s.text)}</li>`).join("")}</ul>`;
-  const prompt0 = askEn() ? enHtml : jaHtml;
-  let answer = askEn() ? jaHtml : enHtml;
+  const prompt0 = dictating() ? `<p class="hint">英語を聞いて、聞こえたとおりに入力してください（Enter で答え合わせ）。</p>
+      <textarea id="dict-input" class="dict" rows="${isS ? 3 : 1}" lang="en" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
+        placeholder="${isS ? "聞こえた英文" : "聞こえた単語"}" ${tstate.open ? "readonly" : ""}>${esc(tstate.typed || "")}</textarea>`
+    : askEn() ? enHtml : jaHtml;
+  let answer = dictating() ? enHtml + jaHtml : askEn() ? jaHtml : enHtml;
   let prompt = prompt0;
-  // 音声で答えたときは、言えなかった単語に印を付ける（シャドーイングでは問題の英文に、英作文では答えの英文に）
+  // 音声・入力で答えたときは、言えなかった（書けなかった）単語に印を付ける
+  //   シャドーイング：問題の英文に / 英作文・ディクテーション：答えの英文に
   const r = tstate.result;
   if (r && isS && r.exp) {
     // 表示は元の文のまま。1語ずつ比べた単語に直して、言えなかった語に印を付ける
     let i = 0;
     const marked = en.split(/\s+/).map(w => { const n = tokens(w).length; const ok = r.hit.slice(i, i + n).every(Boolean); i += n; return ok ? esc(w) : `<span class="miss">${esc(w)}</span>`; });
     const html = `<p class="en">${i === r.exp.length ? marked.join(" ") : esc(en)}</p>`;
-    if (shadowing()) prompt = html; else if (!askEn()) answer = html;
+    if (shadowing()) prompt = html; else if (dictating()) answer = html + jaHtml; else if (!askEn()) answer = html;
   }
+  const how = dictating() ? "入力" : "聞き取り";
   const heard = tstate.listening ? `<div class="heard"><span class="listening">● 聞いています…</span> ${esc(tstate.interim)}</div>`
-    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}<br>聞き取り: ${esc(r.heard || "（聞き取れませんでした）")}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
+    : r ? `<div class="heard"><span class="verdict ${r.ok ? "ok" : "ng"}">${r.ok ? "○ 正解のようです" : "× 違うようです"}</span>${isS ? `（一致 ${Math.round(r.score * 100)}%）` : ""}${dictating() ? "" : `<br>${how}: ${esc(r.heard || "（聞き取れませんでした）")}`}<br><small>合っていれば下の ${r.ok ? "○" : "×"} を、判定が違えばもう一方を押してください。</small></div>` : "";
   return `
     <div class="meta">${meta}</div>
     ${prompt}
@@ -202,6 +208,7 @@ function renderTestControls() {
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
   $("t-reveal").disabled = tstate.open;
+  $("t-reveal").textContent = dictating() ? "答え合わせ" : "答えを見る";
 }
 
 function renderCard() {
@@ -213,7 +220,7 @@ function renderCard() {
     renderPosition(); return;
   }
   if (!item) { card.innerHTML = `<p class="empty">この範囲には項目がありません。「範囲」を変えてください。</p>`; renderPosition(); return; }
-  const focused = ["err-note", "ex-draft"].includes(document.activeElement?.id) ? document.activeElement.id : null; // 書いている途中の欄は、描き直しても書き続けられるように
+  const focused = ["err-note", "ex-draft", "dict-input"].includes(document.activeElement?.id) ? document.activeElement.id : null; // 書いている途中の欄は、描き直しても書き続けられるように
   card.innerHTML = testing() ? renderTest(item) : item.kind === "sentence" ? renderSentence(item.s) : renderWord(item.w);
   card.querySelector(".meta")?.insertAdjacentHTML("beforeend", checkButton(item));
   card.querySelector(".meta")?.insertAdjacentHTML("afterend", errBlock(item));
@@ -238,7 +245,7 @@ function renderSummary() {
   if (ui.mode === "sentence" && f.category) parts.push(f.category);
   if (ui.mode === "word" && f.toeic) parts.push("TOEIC頻出");
   if (ui.mode === "word" && f.ps) parts.push("例文の単語");
-  if (f.known) parts.push({ unknown: "未チェック", known: "覚えた", wrong: "前回×", untested: "未テスト", err: "誤り記録" }[f.known]);
+  if (f.known) parts.push({ unknown: "未チェック", known: "覚えた", wrong: "前回×", untested: "未テスト", err: "誤り記録", weak: "苦手" }[f.known]);
   if (f.shuffle) parts.push("シャッフル");
   const known = inScope.filter(it => isKnown(keyOf(it))).length;
   const tally = testing() && session.c + session.x ? ` ・ 今回 ○${session.c} ×${session.x}` : "";
@@ -277,10 +284,11 @@ if ("mediaSession" in navigator) {
 player.addEventListener("card", () => {
   revealed = false;
   stopListening(true);
-  tstate = { open: false, hint: false, listening: false, result: null, interim: "" };
+  tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
   renderCard();
   if (testing() && settings.testSpeak && userActed) speakPrompt();
+  if (testing() && dictating()) $("dict-input")?.focus();
 });
 
 // ---- テストの操作 ----
@@ -289,14 +297,22 @@ const playTest = (it, lang) => { if (lang === "en") addPlay(keyOf(it)); player.p
 const speakPrompt = () => { const it = player.current; if (it) playTest(it, askEn() ? "en" : "ja"); };
 function reveal() {
   if (tstate.open) return;
-  tstate.open = true; renderCard();
   const it = player.current;
-  if (it && settings.testSpeak) playTest(it, askEn() ? "ja" : "en");
+  // ディクテーション：入力した英語を正解と比べる
+  if (dictating() && it) {
+    const typed = (tstate.typed || "").trim();
+    if (typed) tstate.result = it.kind === "sentence" ? judgeSentence(it.s.en, [typed]) : judgeWord(it.w.word, [typed]);
+  }
+  tstate.open = true; renderCard();
+  if (it && settings.testSpeak) playTest(it, askEn() && !dictating() ? "ja" : "en");
 }
 function judge(ok) {
   const it = player.current; if (!it) return;
   const k = keyOf(it);
-  record(k, ok);
+  // 言えなかった・書けなかった単語（例文は印の付いた語、単語はその語そのもの）
+  const r = tstate.result;
+  const missed = r?.exp ? r.exp.filter((w, i) => !r.hit[i]) : !ok && it.kind === "word" && settings.testDir !== "en-ja" ? [tokens(it.w.word).join(" ")] : [];
+  record(k, ok, settings.testDir, missed);
   if (settings.testAutoCheck) setKnown(k, ok);
   session[ok ? "c" : "x"]++;
   renderSummary();
@@ -829,7 +845,77 @@ $("test-dir").onclick = e => {
   if (!v || v === settings.testDir) return;
   settings.testDir = v; saveSettings();
   stopListening(true); player.pause();
-  tstate = { open: false, hint: false, listening: false, result: null, interim: "" };
+  tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   renderControls(); renderCard();
   if (settings.testSpeak) speakPrompt();
 };
+// ディクテーションの入力欄（Enter で答え合わせ。Shift+Enter で改行）
+$("card").addEventListener("input", e => { if (e.target.id === "dict-input") tstate.typed = e.target.value; });
+$("card").addEventListener("keydown", e => {
+  if (e.target.id === "dict-input" && e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); reveal(); }
+});
+
+// ---- 成績・苦手（テストの記録から） ----
+const MODE_NAME = { "en-ja": "英→意味", "ja-en": "日→英", shadow: "シャドーイング", dict: "書き取り" };
+const pct = (c, x) => c + x ? Math.round(c / (c + x) * 100) + "%" : "-";
+function statsHtml() {
+  const P = allProgress();
+  const items = [...data.sentences.map(s => ({ kind: "sentence", s })), ...data.words.map(w => ({ kind: "word", w }))];
+  const byMode = {}, byLevel = {}, byCat = {}, weak = [], missed = {};
+  for (const it of items) {
+    const k = keyOf(it), r = P[k];
+    const lv = it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
+    const L = byLevel[lv] ||= { c: 0, x: 0, known: 0, n: 0 };
+    L.n++; if (r?.k) L.known++;
+    if (!r || !(r.c || r.x)) continue;
+    L.c += r.c || 0; L.x += r.x || 0;
+    for (const [m, [c, x]] of Object.entries(r.m || {})) { const M = byMode[m + "|" + it.kind] ||= { c: 0, x: 0 }; M.c += c; M.x += x; }
+    if (it.kind === "sentence") { const C = byCat[it.s.category] ||= { c: 0, x: 0 }; C.c += r.c || 0; C.x += r.x || 0; }
+    if ((r.x || 0) > 0) weak.push({ it, k, c: r.c || 0, x: r.x || 0 });
+    for (const [w, n] of Object.entries(r.mc || {})) missed[w] = (missed[w] || 0) + n;
+  }
+  const rows = (list, head) => `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${list.join("")}</table>`;
+  const modeRows = Object.keys(MODE_NAME).flatMap(m => ["sentence", "word"].map(kind => {
+    const M = byMode[m + "|" + kind]; if (!M) return "";
+    return `<tr><td>${MODE_NAME[m]}</td><td>${kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td></tr>`;
+  })).filter(Boolean);
+  const levelRows = Object.entries(byLevel).sort((a, b) => a[0] - b[0])
+    .map(([lv, L]) => `<tr><td>レベル${lv}</td><td>${L.c + L.x}</td><td>${pct(L.c, L.x)}</td><td>${L.known}/${L.n}</td></tr>`);
+  const catRows = Object.entries(byCat).filter(([, C]) => C.c + C.x >= 3).sort((a, b) => a[1].c / (a[1].c + a[1].x) - b[1].c / (b[1].c + b[1].x)).slice(0, 10)
+    .map(([cat, C]) => `<tr><td>${esc(cat)}</td><td>${C.c + C.x}</td><td>${pct(C.c, C.x)}</td></tr>`);
+  weak.sort((a, b) => (b.x - b.c) - (a.x - a.c) || b.x - a.x);
+  const weakList = weak.slice(0, 20).map(({ it, k, c, x }) => {
+    const label = it.kind === "sentence" ? `${it.s.id} ${it.s.en}` : `${String(it.w.no).padStart(5, "0")} ${it.w.word}`;
+    return `<li><button type="button" class="linkish" data-goto="${k}">${esc(label)}</button> <span class="hint">○${c} ×${x}</span></li>`;
+  });
+  const SMALL = new Set("a an the to of in on at for by with and or but is are was were be am i you he she it we they my your his her its our their this that".split(" ")); // 小さな語は苦手の一覧から除く
+  const missedList = Object.entries(missed).filter(([w]) => !SMALL.has(w)).sort((a, b) => b[1] - a[1]).slice(0, 40).map(([w, n]) => `<span class="chip">${esc(w)} <b>×${n}</b></span>`);
+  if (!modeRows.length) return `<p class="hint">まだテストの記録がありません。「テスト」で ○ × を付けると、ここに成績と苦手が出ます（記録は「同期する」で全端末共通）。</p>`;
+  return `
+    <h3>出題のしかた別</h3>${rows(modeRows, ["出題", "種類", "回答数", "正答率"])}
+    <h3>レベル別</h3>${rows(levelRows, ["レベル", "回答数", "正答率", "覚えた"])}
+    ${catRows.length ? `<h3>正答率の低いカテゴリ（例文）</h3>${rows(catRows, ["カテゴリ", "回答数", "正答率"])}` : ""}
+    <h3>苦手な例文・単語（× が多い順）</h3><ul class="weak">${weakList.join("") || "<li class='hint'>なし</li>"}</ul>
+    ${missedList.length ? `<h3>よく言えない・書けない単語（シャドーイング・書き取り・日→英）</h3><div class="chips">${missedList.join("")}</div>` : ""}
+    <p class="hint">苦手なものだけを練習するには「範囲」→「苦手なものだけ」を選んでください。</p>`;
+}
+$("open-stats").onclick = () => {
+  if (!data) return;
+  $("st-body").innerHTML = statsHtml();
+  $("stats-dialog").showModal();
+};
+// 苦手な項目を押したら、その項目を開く（今の範囲に無ければ、範囲を「すべて」に戻す）
+$("st-body").addEventListener("click", e => {
+  const b = e.target.closest("[data-goto]"); if (!b) return;
+  const k = b.dataset.goto, mode = k[0] === "s" ? "sentence" : "word";
+  $("stats-dialog").close();
+  player.stop(); stopListening(true);
+  if (ui.mode !== mode) { ui.mode = mode; renderControls(); }
+  let items = buildItems(), i = items.findIndex(it => keyOf(it) === k);
+  if (i < 0) {
+    Object.assign(ui[mode], { level: "", from: "", to: "", category: "", toeic: false, ps: false, known: "" });
+    items = buildItems(); i = items.findIndex(it => keyOf(it) === k);
+    $("status").textContent = "範囲を「すべて」に戻して開きました。";
+  }
+  ui[mode][idxField()] = Math.max(0, i); saveUi(); reload();
+});

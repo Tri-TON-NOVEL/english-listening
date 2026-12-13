@@ -18,6 +18,7 @@
   </nav>
   <button class="icon" id="open-data" aria-label="データ（Google Drive）">データ</button>
   <button class="icon" id="open-range" aria-label="範囲を選ぶ">範囲</button>
+  <button class="icon" id="open-stats" aria-label="成績・苦手">成績</button>
   <button class="icon" id="open-settings" aria-label="設定">設定</button>
 </header>
 
@@ -30,7 +31,7 @@
 </section>
 <section class="test-only testbar">
   <div class="seg" id="test-dir" role="radiogroup" aria-label="出題のしかた">
-    <button data-v="en-ja">英→意味</button><button data-v="ja-en">日→英</button><button data-v="shadow">シャドーイング</button>
+    <button data-v="en-ja">英→意味</button><button data-v="ja-en">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
   </div>
 </section>
 
@@ -98,11 +99,21 @@
         <option value="known">覚えたものだけ</option>
         <option value="wrong">前回のテストで × のものだけ</option>
         <option value="untested">まだテストしていないものだけ</option>
+        <option value="weak">苦手なものだけ（× が ○ と同じか多い）</option>
         <option value="err">OCR の誤りを記録したものだけ</option>
       </select>
     </label>
     <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
     <p class="hint" id="r-count"></p>
+    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
+  </form>
+</dialog>
+
+<!-- 成績・苦手 -->
+<dialog id="stats-dialog">
+  <form method="dialog">
+    <h2>成績・苦手</h2>
+    <div id="st-body" class="stats"></div>
     <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
   </form>
 </dialog>

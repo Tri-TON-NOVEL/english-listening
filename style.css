@@ -150,3 +150,15 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 @media (prefers-color-scheme: dark) { .card .err-note { background: #4a3510; color: #f5c26b; } }
 .testbar { display: flex; justify-content: center; padding: 0 12px 6px; }
 .testbar .seg button { padding: 3px 12px; font-size: 13px; }
+.card .dict { width: 100%; margin: 10px 0 4px; padding: 10px 12px; font: 20px/1.5 Georgia, "Times New Roman", serif; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); resize: vertical; }
+.card .dict:focus { outline: 2px solid var(--accent); border-color: var(--accent); }
+.stats h3 { font-size: 13px; color: var(--muted); margin: 12px 0 4px; }
+.stats table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.stats th, .stats td { text-align: left; padding: 3px 6px; border-bottom: 1px solid var(--line); }
+.stats th { font-weight: 600; color: var(--muted); font-size: 12px; }
+.stats .weak { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.stats .weak li { padding: 3px 0; border-bottom: 1px solid var(--line); }
+.stats .linkish { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; font-family: Georgia, serif; }
+.stats .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.stats .chip { font-family: Georgia, serif; font-size: 14px; padding: 1px 8px; border-radius: 999px; background: var(--accent-soft); }
+#stats-dialog { max-height: 90vh; }

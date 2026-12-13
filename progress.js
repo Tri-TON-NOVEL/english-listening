@@ -21,9 +21,13 @@ export function setKnown(k, on) {
   save();
 }
 
-export function record(k, ok) {
+// mode: 出題のしかた（en-ja / ja-en / shadow / dict）。missed: 言えなかった・書けなかった単語
+//   m: { 出題のしかた: [正解数, 不正解数] } / mc: { 単語: 間違えた回数 }
+export function record(k, ok, mode = "", missed = []) {
   const r = P[k] ||= {};
   if (ok) r.c = (r.c || 0) + 1; else r.x = (r.x || 0) + 1;
+  if (mode) { const m = (r.m ||= {})[mode] ||= [0, 0]; m[ok ? 0 : 1]++; }
+  if (missed.length) { r.mc ||= {}; for (const w of missed) r.mc[w] = (r.mc[w] || 0) + 1; }
   r.r = ok ? 1 : 0; r.t = r.u = Date.now();
   save();
 }
@@ -37,6 +41,7 @@ export function matchKnown(k, filter) {
     case "wrong": return r?.r === 0;
     case "untested": return r?.r == null;
     case "err": return r?.e != null;
+    case "weak": return (r?.x || 0) > 0 && (r.x || 0) >= (r.c || 0); // 苦手：× が ○ と同じか多い
     default: return true;
   }
 }
