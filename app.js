@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v51"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v52"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -520,13 +520,13 @@ function togglePause() {
 // ▶ ボタン：学習と同じく、押すたびに 再生 ⇔ 一時停止（止まっていればスタート）
 $("t-replay").onclick = () => { if (!started) replayTest(); else togglePause(); };
 $("t-again").onclick = replayTest;
-// 停止：流れている音・録音・自動で次へ進む流れを、すべて止める
-$("t-stop").onclick = () => {
+// 止める：流れている音・録音・自動で次へ進む流れを、すべて止める（学習・テストの切り替えなどで使う）
+function stopTest() {
   paused = false; resumeFn = null; started = false;
   cancelAuto(); stopListening(true); player.pause(); window.speechSynthesis?.cancel();
   tstate.listening = false; tstate.autoUntil = 0; renderCard();
-  $("status").textContent = autoShadow() ? "止めました。▶ でこの問題から始めます。" : "止めました。";
-};
+  $("status").textContent = autoShadow() ? "止めました。" : "止めました。";
+}
 $("t-hint").onclick = () => { tstate.hint = true; renderCard(); };
 $("t-mic").onclick = () => listen();
 $("t-known").onclick = () => { const it = player.current; if (!it) return; const k = keyOf(it), on = !isKnown(k); setKnown(k, on); $("status").textContent = on ? "完全に覚えた、にしました（「範囲」→「まだ覚えていないもの」で出なくなります）。" : "覚えたを外しました。"; renderCard(); renderSummary(); };
@@ -535,7 +535,7 @@ $("t-wrong").onclick = () => judge(false);
 $("t-prev").onclick = () => player.go(-1);
 $("t-next").onclick = () => player.go(1);
 $("study").onclick = e => {
-  started = false; cancelAuto(); $("status").textContent = "";
+  started = false; paused = false; resumeFn = null; cancelAuto(); $("status").textContent = "";
   const v = e.target.dataset?.v;
   if (!v || v === ui.study) return;
   player.stop(); stopListening(true);
@@ -561,7 +561,6 @@ player.addEventListener("status", e => { $("status").textContent = e.detail; });
 player.addEventListener("error", e => { $("status").textContent = e.detail; });
 
 $("play").onclick = () => player.toggle();
-$("stop").onclick = () => { player.stop(); renderControls(); };
 $("again").onclick = () => player.jump(player.index, true);
 $("prev").onclick = () => player.go(-1);
 $("next").onclick = () => player.go(1);
@@ -1039,7 +1038,7 @@ $("s-ja-voice-test").onclick = () => {
 };
 // 出題のしかた（画面上部。テストのときだけ出る）
 $("test-dir").onclick = e => {
-  started = false; cancelAuto(); $("status").textContent = "";
+  started = false; paused = false; resumeFn = null; cancelAuto(); $("status").textContent = "";
   const v = e.target.dataset?.v;
   if (!v || v === settings.testDir) return;
   settings.testDir = v; saveSettings();
