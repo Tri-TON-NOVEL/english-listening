@@ -13,12 +13,12 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v52"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v53"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
 let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
-const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
+const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, shadowHideEn: false, ...JSON.parse(localStorage.getItem(SKEY) || "{}") };
 if (settings.readMode === "ja") settings.readMode = "both"; // 「日のみ」はなくした
 const ui = {
   mode: "sentence",
@@ -184,8 +184,10 @@ function renderTest(item) {
       <textarea id="dict-input" class="dict" rows="${isS ? 3 : 1}" lang="en" autocapitalize="off" autocomplete="off" autocorrect="off" spellcheck="false"
         placeholder="${isS ? "聞こえた英文" : "聞こえた単語"}" ${tstate.open ? "readonly" : ""}>${esc(tstate.typed || "")}</textarea>`
     : askEn() ? enHtml : jaHtml;
+  // シャドーイングで英文を隠す：判定か答えを見るまでは、耳だけでまねする
+  const hideEn = shadowing() && settings.shadowHideEn && !tstate.open && !tstate.result;
   let answer = dictating() ? enHtml + jaHtml : askEn() ? jaHtml : enHtml;
-  let prompt = prompt0;
+  let prompt = hideEn ? `<p class="en hidden-en" aria-label="英文は隠しています">${en.split(/\s+/).map(() => "？").join(" ")}</p>` : prompt0; // 1語ごとに ？
   // 音声・入力で答えたときは、言えなかった（書けなかった）単語に印を付ける
   //   シャドーイング：問題の英文に / 英作文・ディクテーション：答えの英文に
   const r = tstate.result;
@@ -877,7 +879,7 @@ function syncSettingsForm() {
   $("s-take").value = String(settings.sentenceTake); $("s-ja-scope").value = settings.wordJaScope;
   $("s-ja-display").value = settings.jaDisplay; $("s-bold").checked = settings.bold;
   $("s-openai-key").value = localStorage.getItem(OPENAI_KEY) || ""; $("s-openai-model").value = localStorage.getItem(OPENAI_MODEL) || ""; $("s-openai-model").placeholder = DEFAULT_MODEL; fillJaVoices();
-$("s-my-voice").checked = settings.myVoice; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck; $("s-shadow-button").checked = settings.shadowButton; $("s-shadow-factor").value = settings.shadowFactor;
+$("s-shadow-hide-en").checked = settings.shadowHideEn; $("s-my-voice").checked = settings.myVoice; $("s-test-speak").checked = settings.testSpeak; $("s-test-autocheck").checked = settings.testAutoCheck; $("s-shadow-button").checked = settings.shadowButton; $("s-shadow-factor").value = settings.shadowFactor;
 }
 function openSettings(tab = "play") {
   syncSettingsForm(); fillMics(); $("s-version").textContent = APP_VERSION; prepData();
@@ -894,7 +896,7 @@ $("settings-dialog").addEventListener("input", () => {
   settings.continuous = $("s-continuous").checked; settings.loop = $("s-loop").checked;
   settings.sentenceTake = +$("s-take").value; settings.wordJaScope = $("s-ja-scope").value;
   settings.jaDisplay = $("s-ja-display").value; settings.bold = $("s-bold").checked;
-settings.myVoice = $("s-my-voice").checked; settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked; settings.shadowButton = $("s-shadow-button").checked; settings.shadowFactor = Math.min(5, Math.max(1, parseFloat($("s-shadow-factor").value) || 1.5));
+settings.shadowHideEn = $("s-shadow-hide-en").checked; settings.myVoice = $("s-my-voice").checked; settings.testSpeak = $("s-test-speak").checked; settings.testAutoCheck = $("s-test-autocheck").checked; settings.shadowButton = $("s-shadow-button").checked; settings.shadowFactor = Math.min(5, Math.max(1, parseFloat($("s-shadow-factor").value) || 1.5));
   saveSettings();
   $("s-en-rate-out").textContent = settings.enRate.toFixed(1) + "×";
   $("s-ja-rate-out").textContent = settings.jaRate.toFixed(1) + "×";
@@ -903,7 +905,7 @@ settings.myVoice = $("s-my-voice").checked; settings.testSpeak = $("s-test-speak
 // 音声に関わる設定は、入力が確定したら（スライダーを離したら）作り直す
 $("settings-dialog").addEventListener("change", e => {
   if (e.target.id.startsWith("d-")) return;
-  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
+  if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-shadow-hide-en", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
 // ---- データ（Google Drive）ダイアログ ----
