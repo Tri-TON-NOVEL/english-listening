@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v38"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v40"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -1051,7 +1051,7 @@ async function fillMics(ask = false) {
   try {
     if (ask) (await navigator.mediaDevices.getUserMedia({ audio: true })).getTracks().forEach(t => t.stop());
     const mics = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === "audioinput" && d.deviceId && d.deviceId !== "default" && d.deviceId !== "communications");
-    sel.innerHTML = `<option value="">既定のマイク</option>` + mics.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || "マイク " + (i + 1) + "（名前は「一覧を読み込む」で表示）")}</option>`).join("");
+    sel.innerHTML = `<option value="">既定のマイク</option>` + mics.map((d, i) => `<option value="${esc(d.deviceId)}" title="${esc(d.label)}">${esc((d.label || "マイク " + (i + 1) + "（名前は「一覧を読み込む」で表示）").slice(0, 40))}</option>`).join("");
     sel.value = mics.some(d => d.deviceId === want) ? want : "";
     if (want && !mics.some(d => d.deviceId === want)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(want)}">（前に選んだマイク：今は見つかりません）</option>`), sel.value = want;
   } catch (e) { $("status").textContent = "マイクの一覧を読めません：" + e.message; }

@@ -200,3 +200,7 @@ dialog .dlg-title h2 { margin: 0; }
 /* チェックボックスの文が長くても、チェックの横に並べる */
 dialog label:has(> input[type="checkbox"]) { flex-wrap: nowrap; align-items: flex-start; }
 dialog label > input[type="checkbox"] { flex: none; margin-top: 3px; }
+/* マイクの名前が長くても、設定画面を横にはみ出さない（選ぶ欄は画面の幅まで。名前は途中で切れる） */
+#s-mic { max-width: 100%; min-width: 0; flex: 1 1 0; width: 0; text-overflow: ellipsis; }
+dialog form, dialog fieldset { min-width: 0; }
+dialog { overflow-x: hidden; }
