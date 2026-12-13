@@ -83,7 +83,7 @@
 <!-- 範囲 -->
 <dialog id="range-dialog">
   <form method="dialog">
-    <h2>範囲</h2>
+    <div class="dlg-head"><h2>範囲</h2><button value="ok" class="primary">閉じる</button></div>
     <label>レベル
       <select id="r-level"><option value="">すべて</option></select>
     </label>
@@ -110,17 +110,15 @@
     </label>
     <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
     <p class="hint" id="r-count"></p>
-    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
   </form>
 </dialog>
 
 <!-- 成績・苦手 -->
 <dialog id="stats-dialog">
   <form method="dialog">
-    <h2>成績・苦手</h2>
+    <div class="dlg-head"><h2>成績・苦手</h2><button value="ok" class="primary">閉じる</button></div>
     <p><button type="button" id="open-list" class="ex-btn">📋 状態の一覧（覚えたの取り消し・記録のクリア）</button></p>
     <div id="st-body" class="stats"></div>
-    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
   </form>
 </dialog>
 
@@ -128,7 +126,7 @@
 <dialog id="list-dialog">
   <form method="dialog">
     <div class="ls-head">
-      <div class="ls-title"><h2>状態の一覧</h2><button value="ok" class="primary">閉じる</button></div>
+      <div class="ls-title dlg-title"><h2>状態の一覧</h2><button value="ok" class="primary">閉じる</button></div>
       <div class="list-filter">
       <select id="ls-kind"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
       <select id="ls-filter">
@@ -155,7 +153,7 @@
 <!-- 設定 -->
 <dialog id="settings-dialog">
   <form method="dialog">
-    <h2>設定</h2>
+    <div class="dlg-head"><h2>設定</h2><button value="ok" class="primary">閉じる</button></div>
     <fieldset>
       <legend>速さ</legend>
       <label>英語の速さ <output id="s-en-rate-out"></output><input type="range" id="s-en-rate" min="0.5" max="3" step="0.1"></label>
@@ -211,14 +209,13 @@ $1
       <button type="button" id="s-reset-plays" class="danger">聞いた回数をリセット（すべての端末）</button>
     </fieldset>
     <p class="hint">日本語はPCで作った音声（dist/ja）を使います。アプリの版: <b id="s-version"></b></p>
-    <div class="buttons"><button value="ok" class="primary">閉じる</button></div>
   </form>
 </dialog>
 
 <!-- データ（Google Drive） -->
 <dialog id="data-dialog">
   <form method="dialog">
-    <h2>データ（Google Drive）</h2>
+    <div class="dlg-head"><h2>データ（Google Drive）</h2><button value="ok" class="primary">閉じる</button></div>
     <p class="hint">単語・例文・音声は、あなたの Google Drive のアプリ専用領域にだけ置きます（Drive の一覧には出ません）。</p>
     <fieldset>
       <legend>この端末</legend>
@@ -258,7 +255,6 @@ $1
     </fieldset>
     <div class="buttons spread">
       <button type="button" id="d-clear" class="danger">この端末のデータを消す</button>
-      <button value="ok" class="primary">閉じる</button>
     </div>
   </form>
 </dialog>

@@ -177,3 +177,8 @@ dialog input[type="password"] { flex: 1; min-width: 200px; padding: 4px 6px; }
 #list-dialog .ls-head { position: sticky; top: 0; z-index: 2; background: var(--surface); padding: 12px 0 6px; border-bottom: 1px solid var(--line); }
 #list-dialog .ls-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 #list-dialog .ls-title h2 { margin: 0; }
+/* どの画面も「閉じる」は上部に置き、そこはスクロールしない */
+dialog form { padding-top: 0; }
+dialog .dlg-head { position: sticky; top: 0; z-index: 2; background: var(--surface); display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 12px 0 8px; border-bottom: 1px solid var(--line); }
+dialog .dlg-head h2 { margin: 0; }
+dialog { max-height: 90vh; overflow: auto; }
