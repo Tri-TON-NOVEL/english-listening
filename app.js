@@ -13,7 +13,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v50"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v51"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
@@ -106,7 +106,7 @@ function boldWords(s) {
   return html;
 }
 const posTag = p => p ? `<span class="pos">${esc(p)}</span>` : "";
-const jaClass = () => settings.jaDisplay === "tap" && !revealed ? "ja hidden" : "ja";
+const jaClass = () => settings.jaDisplay !== "tap" ? "ja" : revealed ? "ja open" : "ja hidden"; // タップで表示：押すたびに開く ⇔ 閉じる
 
 function renderSentence(s) {
   const words = s.words.map(no => data.wordByNo.get(no)).filter(Boolean);
@@ -605,7 +605,7 @@ $("card").addEventListener("click", e => {
   if (e.target.closest("[data-reveal]")) { reveal(); return; }
   const pw = e.target.closest("[data-play-word]");
   if (pw) { const w = data.wordByNo.get(+pw.dataset.playWord); if (w) player.playOnce({ kind: "word", w }, "en"); return; }
-  if (e.target.closest("#ja") && !revealed) { revealed = true; renderCard(); }
+  if (e.target.closest("#ja") && settings.jaDisplay === "tap") { revealed = !revealed; renderCard(); }
 });
 document.addEventListener("keydown", e => {
   if (e.target.closest("input, select, textarea, dialog")) return;

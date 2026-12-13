@@ -235,3 +235,5 @@ dialog .row { flex-wrap: wrap; }
 .reveal-row { margin-top: 12px; }
 .card .ja.hidden { display: inline-block; color: transparent; font-size: 0; background: var(--surface); border: 1px solid var(--accent); border-radius: 999px; padding: 6px 16px; cursor: pointer; }
 .card .ja.hidden::after { content: "日本語を見る"; color: var(--accent); font-size: 14px; }
+.card .ja.open { cursor: pointer; }
+.card .ja.open::after { content: "　▲ 閉じる"; color: var(--muted); font-size: 12px; white-space: nowrap; }
