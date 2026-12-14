@@ -311,7 +311,7 @@ dialog .row { flex-wrap: wrap; }
 .d-step summary { cursor: pointer; font-size: 13px; color: var(--accent); }
 #d-local .row { margin-top: 6px; gap: 8px; }
 /* 再生の操作：前へ・次へも再生ボタンと同じ色（絵文字の灰色にしない） */
-.transport button, .bgmbar > button:not(.chip) { color: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+.transport button, .bgmbar > button:not(.chip) { color: var(--accent); display: inline-flex; align-items: center; justify-content: flex-start; }
 .transport .play { color: #fff; }
 .transport .play svg { margin-left: 3px; }
 .transport .play.is-pause svg, .bgmbar .bgm-play svg { margin-left: 0; }
@@ -321,3 +321,5 @@ dialog .row { flex-wrap: wrap; }
 .pick-slot .pick-name { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
 .pick-slot .pick-state { grid-column: 1 / -1; margin: 0; }
 .pick-slot .pick-reset[hidden] + .pick-state { grid-column: 2 / -1; }
+/* 音楽の操作は一番下（再生ボタンの下） */
+.controls .bgmbar { padding: 4px 0 0; margin-top: 4px; border-top: 1px dashed var(--line); justify-content: flex-start; }

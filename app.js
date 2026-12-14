@@ -22,13 +22,13 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v77"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v78"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
 let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
-const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, shadowHideEn: false, bgmVol: 30, bgmRepeat: "all", bgmIndex: 0, ...JSON.parse(localStorage.getItem(SKEY) || "{}"), loopOne: false }; // loopOne（1つだけ繰り返す）は開くたびにオフ
+const settings = { ...defaultSettings, jaDisplay: "tap", bold: true, testDir: "en-ja", testSpeak: true, testAutoCheck: false, shadowButton: true, shadowFactor: 1.5, myVoice: false, shadowHideEn: false, bgmVol: 30, bgmButton: true, bgmRepeat: "all", bgmIndex: 0, ...JSON.parse(localStorage.getItem(SKEY) || "{}"), loopOne: false }; // loopOne（1つだけ繰り返す）は開くたびにオフ
 if (settings.readMode === "ja") settings.readMode = "both"; // 「日のみ」はなくした
 const ui = {
   mode: "sentence",
@@ -1457,3 +1457,11 @@ $("d-l-import").onclick = async () => {
     for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el); renderDevice();
   }
 };
+// 設定 → 音楽 → 表示：♪ ボタンを出すか（消すと操作の段もしまい、音楽を止める）
+function applyBgmButton() {
+  const show = settings.bgmButton !== false;
+  $("bgm-open").hidden = !show; $("m-show").checked = show;
+  if (!show) { $("bgmbar").hidden = true; $("bgm-open").setAttribute("aria-expanded", "false"); if (music.playing) music.pause(); }
+}
+$("m-show").onchange = e => { settings.bgmButton = e.target.checked; saveSettings(); applyBgmButton(); };
+applyBgmButton();

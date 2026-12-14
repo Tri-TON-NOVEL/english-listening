@@ -28,13 +28,6 @@
   <button class="icon sync" id="sync" title="覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します">同期する</button>
 </section>
 <!-- 音楽（BGM）：英語とは別に流す。♪ 音楽 で出す・しまう -->
-<section class="bgmbar" id="bgmbar" hidden>
-  <button id="bgm-prev" aria-label="前の曲">⏮</button>
-  <button id="bgm-play" class="bgm-play" aria-label="音楽を再生">▶</button>
-  <button id="bgm-next" aria-label="次の曲">⏭</button>
-  <button id="bgm-repeat" class="chip repeat-btn" aria-label="くり返し"></button>
-  <span class="bgm-title" id="bgm-title"></span>
-</section>
 <!-- 出し方の帯（学習：読み上げ方 ／ テスト：出題のしかた。速さはどちらにも） -->
 <section class="modebar">
   <div class="seg learn-only" id="read-mode" role="radiogroup" aria-label="読み上げ方">
@@ -78,6 +71,13 @@
     <button id="next" class="learn-only" aria-label="次へ">⏭</button>
     <button id="t-next" class="test-only" aria-label="次の問題">⏭</button>
   </div>
+<section class="bgmbar" id="bgmbar" hidden>
+  <button id="bgm-prev" aria-label="前の曲">⏮</button>
+  <button id="bgm-play" class="bgm-play" aria-label="音楽を再生">▶</button>
+  <button id="bgm-next" aria-label="次の曲">⏭</button>
+  <button id="bgm-repeat" class="chip repeat-btn" aria-label="くり返し"></button>
+  <span class="bgm-title" id="bgm-title"></span>
+</section>
   <div class="status" id="status"></div>
 </footer>
 
@@ -210,6 +210,11 @@
     </section>
 
     <section data-panel="music">
+      <fieldset>
+        <legend>表示</legend>
+        <label><input type="checkbox" id="m-show"> 上の段に ♪（音楽の操作を出す）ボタンを出す</label>
+        <p class="hint">消すと音楽の操作もしまい、流れている音楽は止めます。</p>
+      </fieldset>
       <fieldset>
         <legend>英語と音楽のバランス</legend>
         <label>音楽の大きさ（英語を 100 として） <output id="m-vol-out"></output><input type="range" id="m-vol" min="0" max="100" step="5"></label>
