@@ -3,7 +3,7 @@
 
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles } from "./drive.js";
+import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles, remoteInfo, setRemote, checkRemote } from "./drive.js";
 import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems, snapshot, restoreRec } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v80"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v81"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -1031,7 +1031,7 @@ async function runDrive(action) {
   if (!clientId.endsWith(".apps.googleusercontent.com")) { $("d-status").textContent = "Google の OAuth クライアント ID を入力してください。"; $("d-client").focus(); return; }
   localStorage.setItem(CLIENT_KEY, clientId);
   busy = true;
-  for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = true;
+  for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
   const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
   const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
   try {
@@ -1045,7 +1045,7 @@ async function runDrive(action) {
     localStorage.setItem("uew-last-error", JSON.stringify({ at: new Date().toLocaleString("ja-JP"), name: e.name, message: e.message, status: e.status || "" }));
   } finally {
     busy = false; bar.hidden = true;
-    for (const id of ["d-download", "d-clear"]) $(id).disabled = false;
+    $("d-clear").disabled = false; renderRemote();
     for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el);
     renderDevice();
   }
@@ -1076,13 +1076,16 @@ $("d-download").onclick = () => runDrive(async (token, progress) => {
   const v = $("d-levels").value;
   const levels = v ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(v.split("-").map(Number)) : null;
   const msg = await downloadToDevice(token, progress, levels);
+  setRemote(true);
   const r = await (await caches.open(STORE)).match(dataKey);
   data = setData(await r.json());
   setupFilters(); reload();
   return msg;
 });
-$("d-upload").onclick = () => runDrive((token, progress) =>
-  uploadFromPc(token, picked["a-dist"], picked["a-sounds"], progress));
+$("d-upload").onclick = () => runDrive(async (token, progress) => {
+  const msg = await uploadFromPc(token, picked["a-dist"], picked["a-sounds"], progress);
+  setRemote(true); return msg;
+});
 $("d-clear").onclick = async () => {
   if (!confirm("この端末に保存した単語データと音声を消します。Google Drive のデータは消えません。よろしいですか？")) return;
   player.stop();
@@ -1440,7 +1443,7 @@ $("d-l-ios").hidden = canPickDir;
 $("d-l-import").onclick = async () => {
   if (busy) return;
   busy = true; $("d-l-import").disabled = true;
-  for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = true;
+  for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
   const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
   const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
   try {
@@ -1455,7 +1458,7 @@ $("d-l-import").onclick = async () => {
   } catch (e) { $("d-status").textContent = e.message; }
   finally {
     busy = false; bar.hidden = true;
-    for (const id of ["d-download", "d-clear"]) $(id).disabled = false;
+    $("d-clear").disabled = false; renderRemote();
     for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el); renderDevice();
   }
 };
@@ -1467,3 +1470,12 @@ function applyBgmButton() {
 }
 $("m-show").onchange = e => { settings.bgmButton = e.target.checked; saveSettings(); applyBgmButton(); };
 applyBgmButton();
+// ② Google Drive から取り込む：Drive にデータがあると分かってから押せる（PC から保存したとき・確かめたときに覚える）
+function renderRemote() {
+  const r = remoteInfo();
+  $("d-remote").textContent = !r ? "Google Drive にデータがあるか、まだ確かめていません。" : r.has ? `Google Drive にデータがあります（${r.checked} に確認）。` : `Google Drive にデータがありません（${r.checked} に確認）。先に ① で PC から保存してください。`;
+  $("d-download").disabled = busy || !r?.has;
+  $("d-check").disabled = busy;
+}
+$("d-check").onclick = () => runDrive(async token => (await checkRemote(token)) ? "Google Drive にデータがあります。取り込めます。" : "Google Drive にデータがありません。先に ① で PC から保存してください。");
+renderRemote();

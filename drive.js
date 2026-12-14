@@ -591,3 +591,12 @@ export async function importFromFiles(files, progress, levels = null) {
   const have = Object.values(state.packs).reduce((a, p) => a + p.size, 0);
   return `取り込みました（単語 ${data.words.length}・例文 ${data.sentences.length}・音声 ${mb(got)}。この端末の音声は計 ${mb(have)}）。`;
 }
+
+// ---- Google Drive にデータ（PC から保存したもの）があるか。覚えておき、②の「取り込む」を押せるかに使う ----
+const REMOTE_KEY = "uew-drive-data";
+export const remoteInfo = () => { try { return JSON.parse(localStorage.getItem(REMOTE_KEY)); } catch { return null; } };
+export const setRemote = has => localStorage.setItem(REMOTE_KEY, JSON.stringify({ has, checked: new Date().toLocaleString("ja-JP") }));
+export async function checkRemote(token) {
+  const has = (await retry(() => listFiles(token))).some(f => f.name === MANIFEST);
+  setRemote(has); return has;
+}
