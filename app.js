@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v81"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v82"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -1032,7 +1032,7 @@ async function runDrive(action) {
   localStorage.setItem(CLIENT_KEY, clientId);
   busy = true;
   for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
-  const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
+  progressHere(); const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
   const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
   try {
     progress("Google に接続中…");
@@ -1444,7 +1444,7 @@ $("d-l-import").onclick = async () => {
   if (busy) return;
   busy = true; $("d-l-import").disabled = true;
   for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
-  const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
+  progressHere(); const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
   const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
   try {
     player.stop();
@@ -1479,3 +1479,13 @@ function renderRemote() {
 }
 $("d-check").onclick = () => runDrive(async token => (await checkRemote(token)) ? "Google Drive にデータがあります。取り込めます。" : "Google Drive にデータがありません。先に ① で PC から保存してください。");
 renderRemote();
+// 進み具合（バーと文）は、押したボタンのすぐ下に出す（上の欄に出しても見えないため）
+let dataBtn = null;
+$("settings-dialog").addEventListener("click", e => { const b = e.target.closest("[data-panel=data] button"); if (b) dataBtn = b; }, true);
+function progressHere() {
+  const row = dataBtn?.closest(".row"); if (!row) return;
+  row.after($("d-progress"), $("d-status"));
+  requestAnimationFrame(() => $("d-status").scrollIntoView({ block: "nearest", behavior: "smooth" }));
+}
+// 文が変わったら（終わったときの長い文も）見える所までスクロール
+new MutationObserver(() => { if ($("settings-dialog").open) $("d-status").scrollIntoView({ block: "nearest" }); }).observe($("d-status"), { childList: true, characterData: true, subtree: true });
