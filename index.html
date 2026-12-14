@@ -49,10 +49,10 @@
 <main id="card" class="card" aria-live="polite"></main>
 
 <section class="position">
-  <button id="lv-prev" class="lv-btn" aria-label="前のレベルへ" title="前のレベルへ">◀Lv</button>
+  <button id="lv-prev" class="lv-btn" aria-label="前のレベルへ" title="前のレベルへ">◀&#xFE0E;Lv</button>
   <button id="lv-top" class="lv-btn" aria-label="このレベルの先頭へ" title="このレベルの先頭へ">⤒先頭</button>
   <span class="pos-track"><span class="lv-ticks" id="lv-ticks" aria-hidden="true"></span><span class="lv-labels" id="lv-labels" aria-label="レベル"></span><input type="range" id="pos-slider" min="0" max="0" value="0" aria-label="位置"></span>
-  <button id="lv-next" class="lv-btn" aria-label="次のレベルへ" title="次のレベルへ">Lv▶</button>
+  <button id="lv-next" class="lv-btn" aria-label="次のレベルへ" title="次のレベルへ">Lv▶&#xFE0E;</button>
 </section>
 
 <footer class="controls">
@@ -255,13 +255,6 @@
           <p class="d-step-title">② Google Drive からこの端末に取り込む</p>
           <div class="row"><button type="button" id="d-download" class="btn primary">Google Drive から取り込む</button></div>
         </div>
-        <details class="d-step">
-          <summary>Google の設定（OAuth クライアント ID・接続テスト）</summary>
-          <label>OAuth クライアント ID <input type="text" id="d-client" autocomplete="off" spellcheck="false" placeholder="xxxx.apps.googleusercontent.com"></label>
-          <p class="hint">Google Cloud の「ウェブ アプリケーション」の OAuth クライアント ID（暗記カードと同じものを使えます）。</p>
-          <div class="row"><button type="button" id="d-test" class="btn">接続テスト</button><button type="button" id="d-copy" class="btn" hidden>結果をコピー</button></div>
-          <pre id="d-diag" class="diag" hidden></pre>
-        </details>
       </fieldset>
 
       <fieldset id="d-local">
@@ -274,6 +267,15 @@
         </div>
         <p class="hint" id="d-l-count"></p>
         <div class="row"><button type="button" id="d-l-import" class="btn primary" disabled>選んだものから取り込む</button></div>
+      </fieldset>
+
+      <fieldset>
+        <legend>Google の設定</legend>
+        <p class="hint">「同期する」（覚えた・テストの記録・解説を iPhone・iPad・Windows で共有）と、上の A で使います（B の取り込みには不要）。</p>
+        <label>OAuth クライアント ID <input type="text" id="d-client" autocomplete="off" spellcheck="false" placeholder="xxxx.apps.googleusercontent.com"></label>
+        <p class="hint">Google Cloud の「ウェブ アプリケーション」の OAuth クライアント ID（暗記カードと同じものを使えます）。</p>
+        <div class="row"><button type="button" id="d-test" class="btn">接続テスト</button><button type="button" id="d-copy" class="btn" hidden>結果をコピー</button></div>
+        <pre id="d-diag" class="diag" hidden></pre>
       </fieldset>
 
       <fieldset>

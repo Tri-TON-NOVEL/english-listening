@@ -310,3 +310,9 @@ dialog .row { flex-wrap: wrap; }
 .d-step-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
 .d-step summary { cursor: pointer; font-size: 13px; color: var(--accent); }
 #d-local .row { margin-top: 6px; gap: 8px; }
+/* 再生の操作：前へ・次へも再生ボタンと同じ色（絵文字の灰色にしない） */
+.transport button, .bgmbar > button:not(.chip) { color: var(--accent); display: inline-flex; align-items: center; justify-content: center; }
+.transport .play { color: #fff; }
+.transport .play svg { margin-left: 3px; }
+.transport .play.is-pause svg, .bgmbar .bgm-play svg { margin-left: 0; }
+.transport button:disabled { opacity: .35; }

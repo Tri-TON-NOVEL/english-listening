@@ -11,10 +11,18 @@ import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExpla
 import { Music, addTracks, listTracks, removeTrack, clearTracks } from "./music.js";
 
 const $ = id => document.getElementById(id);
+// 再生の操作のアイコン（iPhone・iPad では ⏮ ⏭ ⏸ の文字が灰色の絵文字になるので、自前の絵にして色をそろえる）
+const ICON = {
+  play: `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><path fill="currentColor" d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5z"/></svg>`,
+  pause: `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="5.5" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/><rect x="14" y="4" width="4.5" height="16" rx="1.2" fill="currentColor"/></svg>`,
+  prev: `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/><path fill="currentColor" d="M20 5.8v12.4a.9.9 0 0 1-1.4.75L9.3 12.75a.9.9 0 0 1 0-1.5l9.3-6.2a.9.9 0 0 1 1.4.75z"/></svg>`,
+  next: `<svg viewBox="0 0 24 24" width="1em" height="1em" aria-hidden="true"><rect x="17.4" y="5" width="2.6" height="14" rx="1" fill="currentColor"/><path fill="currentColor" d="M4 5.8v12.4a.9.9 0 0 0 1.4.75l9.3-6.2a.9.9 0 0 0 0-1.5L5.4 5.05A.9.9 0 0 0 4 5.8z"/></svg>`,
+};
+for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], ["t-next", "next"], ["bgm-prev", "prev"], ["bgm-next", "next"], ["play", "play"], ["t-replay", "play"], ["bgm-play", "play"]]) $(id).innerHTML = ICON[k];
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v74"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v75"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -237,7 +245,7 @@ function renderTestControls() {
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
   $("t-mic").textContent = tstate.listening ? "■ 話し終えた" : shadowing() ? "🎤 まねして言う" : "🎤 話して答える";
-  { const run = started && !paused; $("t-replay").textContent = run ? "⏸" : "▶"; $("t-replay").setAttribute("aria-label", !started ? "スタート" : run ? "一時停止" : "再開"); $("t-replay").title = $("t-replay").getAttribute("aria-label"); }
+  { const run = started && !paused; $("t-replay").innerHTML = run ? ICON.pause : ICON.play; $("t-replay").setAttribute("aria-label", !started ? "スタート" : run ? "一時停止" : "再開"); $("t-replay").title = $("t-replay").getAttribute("aria-label"); }
   $("t-right").disabled = $("t-wrong").disabled = !tstate.open; // 答え（または判定）を見る前は押せない（押し間違いで記録しないように）
   $("t-undo").hidden = !lastJudge;
 }
@@ -326,7 +334,7 @@ function renderSummary() {
 }
 
 function renderControls() {
-  $("play").textContent = player.playing ? "⏸" : "▶";
+  $("play").innerHTML = player.playing ? ICON.pause : ICON.play;
   $("play").setAttribute("aria-label", player.playing ? "一時停止" : "再生");
   for (const b of $("read-mode").querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === settings.readMode));
   $("en-rate").value = settings.enRate;
@@ -1349,7 +1357,7 @@ music.addEventListener("error", e => { $("status").textContent = "音楽を流�
 const BGM_NAME = { off: "くり返しなし（最後で止まる）", all: "全曲くり返す", one: "1曲くり返す" };
 function renderMusic() {
   const on = music.playing;
-  $("bgm-play").textContent = on ? "⏸" : "▶"; $("bgm-play").setAttribute("aria-label", on ? "音楽を一時停止" : "音楽を再生");
+  $("bgm-play").innerHTML = on ? ICON.pause : ICON.play; $("bgm-play").setAttribute("aria-label", on ? "音楽を一時停止" : "音楽を再生");
   const r = settings.bgmRepeat || "all";
   $("bgm-repeat").innerHTML = repeatIcon(r); $("bgm-repeat").classList.toggle("on", r !== "off");
   $("bgm-repeat").setAttribute("aria-label", "くり返し：" + BGM_NAME[r]); $("bgm-repeat").title = BGM_NAME[r] + "（押すたびに切り替わる）";
