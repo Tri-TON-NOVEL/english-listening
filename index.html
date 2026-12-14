@@ -24,7 +24,6 @@
     <button data-v="learn">学習</button><button data-v="test">テスト</button>
   </div>
   <span class="range-summary" id="range-summary"></span>
-  <button class="icon bgm-btn" id="bgm-open" aria-expanded="false" aria-controls="bgmbar" title="音楽（BGM）の操作を出す・しまう" aria-label="音楽（BGM）">♪</button>
   <button class="icon sync" id="sync" title="覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します">同期する</button>
 </section>
 <!-- 音楽（BGM）：英語とは別に流す。♪ 音楽 で出す・しまう -->
@@ -71,6 +70,7 @@
     <button id="next" class="learn-only" aria-label="次へ">⏭</button>
     <button id="t-next" class="test-only" aria-label="次の問題">⏭</button>
   </div>
+<div class="bgm-row" id="bgm-row">
 <section class="bgmbar" id="bgmbar" hidden>
   <button id="bgm-prev" aria-label="前の曲">⏮</button>
   <button id="bgm-play" class="bgm-play" aria-label="音楽を再生">▶</button>
@@ -78,6 +78,8 @@
   <button id="bgm-repeat" class="chip repeat-btn" aria-label="くり返し"></button>
   <span class="bgm-title" id="bgm-title"></span>
 </section>
+  <button class="icon bgm-btn" id="bgm-open" aria-expanded="false" aria-controls="bgmbar" title="音楽（BGM）の操作を出す・しまう" aria-label="音楽（BGM）">♪</button>
+</div>
   <div class="status" id="status"></div>
 </footer>
 
@@ -212,7 +214,7 @@
     <section data-panel="music">
       <fieldset>
         <legend>表示</legend>
-        <label><input type="checkbox" id="m-show"> 上の段に ♪（音楽の操作を出す）ボタンを出す</label>
+        <label><input type="checkbox" id="m-show"> 右下に ♪（音楽の操作を出す）ボタンを出す</label>
         <p class="hint">消すと音楽の操作もしまい、流れている音楽は止めます。</p>
       </fieldset>
       <fieldset>

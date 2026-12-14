@@ -291,8 +291,6 @@ dialog .row { flex-wrap: wrap; }
 .seg.dlg-tabs button:nth-child(n+5) { border-bottom: 1px solid var(--line); }
 .seg.dlg-tabs button:nth-child(n+6) { border-bottom: 0; }
 /* 音楽（BGM） */
-.subbar .bgm-btn { font-size: 12px; padding: 2px 8px; white-space: nowrap; }
-.subbar .bgm-btn.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .bgmbar { display: flex; align-items: center; gap: 6px; padding: 2px 12px 6px; max-width: 760px; width: 100%; margin: 0 auto; box-sizing: border-box; }
 .bgmbar > button:not(.chip) { border: 0; background: none; font-size: 20px; width: 34px; height: 34px; color: var(--text); }
 .bgmbar .bgm-play { border: 1px solid var(--accent) !important; border-radius: 50%; color: var(--accent) !important; font-size: 16px !important; }
@@ -304,7 +302,6 @@ dialog .row { flex-wrap: wrap; }
 .m-list li { display: flex; align-items: center; gap: 8px; padding: 3px 0; border-bottom: 1px solid var(--line); }
 .m-list li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-list li.now span:first-child { color: var(--accent); font-weight: 600; }
-.subbar .bgm-btn { font-size: 15px; padding: 0 10px; line-height: 24px; }
 /* データ：A（Google Drive 経由）の手順 */
 .d-step { margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .d-step-title { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
@@ -321,5 +318,22 @@ dialog .row { flex-wrap: wrap; }
 .pick-slot .pick-name { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
 .pick-slot .pick-state { grid-column: 1 / -1; margin: 0; }
 .pick-slot .pick-reset[hidden] + .pick-state { grid-column: 2 / -1; }
-/* 音楽の操作は一番下（再生ボタンの下） */
-.controls .bgmbar { padding: 4px 0 0; margin-top: 4px; border-top: 1px dashed var(--line); justify-content: flex-start; }
+/* 音楽：右下に ♪。開くと操作がそのすぐ左に並ぶ（曲名はさらに左） */
+.bgm-row { display: flex; align-items: center; justify-content: flex-end; gap: 6px; max-width: 760px; margin: 4px auto 0; width: 100%; }
+.bgm-row:has(#bgmbar[hidden]) { margin-top: -40px; pointer-events: none; }
+.bgm-row:has(#bgmbar[hidden]) > * { pointer-events: auto; }
+.bgm-row .bgmbar { flex: 1; min-width: 0; padding: 0; margin: 0; justify-content: flex-end; }
+.bgm-row .bgmbar .bgm-title { order: -1; text-align: right; }
+.bgm-row .bgm-btn { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--accent); background: var(--surface, #fff); color: var(--accent); font-size: 17px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.bgm-row .bgm-btn.on, .bgm-row .bgm-btn[aria-expanded="true"] { background: var(--accent); color: #fff; }
+/* サブ機能なので控えめに：♪ は小さく淡く、音楽の操作も小さく */
+.bgm-row .bgm-btn { width: 30px; height: 30px; font-size: 14px; border-color: var(--line); color: var(--muted); background: none; }
+.bgm-row .bgm-btn.on, .bgm-row .bgm-btn[aria-expanded="true"] { background: none; border-color: var(--accent); color: var(--accent); }
+.bgm-row:has(#bgmbar[hidden]) { margin-top: -34px; }
+.bgm-row .bgmbar > button:not(.chip) { width: 28px; height: 28px; font-size: 15px; }
+.bgm-row .bgmbar .bgm-play { border-color: var(--line) !important; }
+.bgm-row .bgmbar .chip.repeat-btn { padding: 0 4px; height: 28px; }
+.bgm-row .bgmbar .chip.repeat-btn svg { width: 24px; height: 18px; }
+.bgm-row .bgmbar .bgm-title { font-size: 11px; }
+.bgm-row .bgmbar .chip.repeat-btn, .bgm-row .bgmbar .chip.repeat-btn.on { background: none; border-color: var(--line); color: var(--accent); }
+.bgm-row .bgmbar .chip.repeat-btn:not(.on) { color: var(--muted); }
