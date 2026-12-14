@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v76"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v77"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -258,7 +258,7 @@ function renderCard() {
   const item = player.current;
   const card = $("card");
   if (!data || (levelsOnDevice && !levelsOnDevice.size)) {
-    card.innerHTML = `<div class="empty"><p>この端末にはまだ単語データがありません。<br>Google Drive から取り込んでください。</p>
+    card.innerHTML = `<div class="empty"><p>この端末にはまだ単語データがありません。</p>
       <button class="primary" data-open-data>データを取り込む</button></div>`;
     renderPosition(); return;
   }
