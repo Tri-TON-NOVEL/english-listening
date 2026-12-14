@@ -247,8 +247,8 @@
         <p class="hint">① PC から自分の Google Drive（アプリ専用の場所。Drive の一覧には出ません）へ保存し、② 各端末で Drive から取り込みます。</p>
         <div id="d-upload-box" class="d-step">
           <p class="d-step-title">① PC から Google Drive へ保存（PC の Chrome / Edge で）</p>
-          <label>dist フォルダ <input type="file" id="d-dist" webkitdirectory multiple></label>
-          <label>Sounds フォルダ <input type="file" id="d-sounds" webkitdirectory multiple></label>
+          <div class="pick-slot" data-slot="a-dist"></div>
+          <div class="pick-slot" data-slot="a-sounds"></div>
           <div class="row"><button type="button" id="d-upload" class="btn">Google Drive に保存</button></div>
         </div>
         <div class="d-step">
@@ -259,13 +259,10 @@
 
       <fieldset id="d-local">
         <legend>B. フォルダから取り込む（Google を使わない）</legend>
-        <p class="hint">dist フォルダ（data.json と ja の音声）と、本の音声の Sounds フォルダを、この端末で直接選んで取り込みます。何回かに分けて追加できます。iPhone・iPad では「ファイル」で各フォルダを開き、「選択」→ 全部選んでください（data.json・ja の中・Sounds の各フォルダ）。</p>
-        <div class="row">
-          <label class="btn file-btn" id="d-l-dir-btn">フォルダを追加<input type="file" id="d-l-dir" webkitdirectory multiple hidden></label>
-          <label class="btn file-btn">ファイルを追加<input type="file" id="d-l-files" multiple accept=".json,.mp3,.m4a,application/json,audio/mpeg,audio/mp4,audio/x-m4a" hidden></label>
-          <button type="button" class="btn small" id="d-l-reset">選び直す</button>
-        </div>
-        <p class="hint" id="d-l-count"></p>
+        <p class="hint">この端末で dist フォルダと Sounds フォルダを直接選んで取り込みます。</p>
+        <div class="pick-slot" data-slot="b-dist"></div>
+        <div class="pick-slot" data-slot="b-sounds"></div>
+        <p class="hint ios-only-hint" id="d-l-ios">iPhone・iPad ではフォルダを選べないので、「ファイルを追加」を何回か押して選びます（「ファイル」で各フォルダを開き「選択」→ 全部。dist は data.json と ja の中、Sounds は中の各フォルダ）。</p>
         <div class="row"><button type="button" id="d-l-import" class="btn primary" disabled>選んだものから取り込む</button></div>
       </fieldset>
 

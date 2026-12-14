@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v75"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v76"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -1060,8 +1060,8 @@ $("d-test").onclick = async () => {
     const last = localStorage.getItem("uew-last-error");
     if (last) { const e = JSON.parse(last); log(`前回のエラー（${e.at}）: ${e.name} ${e.status} ${e.message}`); }
     log(`アプリの版: ${APP_VERSION}`);
-    log(`選んだファイル: dist ${$("d-dist").files.length} 件 / Sounds ${$("d-sounds").files.length} 件`);
-    await diagnose(clientId, log, [...$("d-dist").files, ...$("d-sounds").files]);
+    log(`選んだファイル: dist ${picked["a-dist"].length} 件 / Sounds ${picked["a-sounds"].length} 件`);
+    await diagnose(clientId, log, [...picked["a-dist"], ...picked["a-sounds"]]);
   } catch (e) { log("NG  予期しないエラー：" + e.name + " " + e.message); }
   finally { busy = false; $("d-test").disabled = false; $("d-copy").hidden = false; }
 };
@@ -1081,7 +1081,7 @@ $("d-download").onclick = () => runDrive(async (token, progress) => {
   return msg;
 });
 $("d-upload").onclick = () => runDrive((token, progress) =>
-  uploadFromPc(token, [...$("d-dist").files], [...$("d-sounds").files], progress));
+  uploadFromPc(token, picked["a-dist"], picked["a-sounds"], progress));
 $("d-clear").onclick = async () => {
   if (!confirm("この端末に保存した単語データと音声を消します。Google Drive のデータは消えません。よろしいですか？")) return;
   player.stop();
@@ -1402,21 +1402,39 @@ $("m-clear").onclick = async () => {
 };
 music.reload();
 
-// ---- データ：Google を使わず、フォルダ（ファイル）から取り込む ----
-let localPool = [];
-function renderLocalPool() {
-  const { data: d, en, ja } = classifyFiles(localPool);
-  $("d-l-count").textContent = localPool.length ? `選んだもの：data.json ${d ? "あり" : "なし"}・英語の音声 ${en.size} 件・日本語の音声 ${ja.size} 件` : "まだ選んでいません。";
-  $("d-l-import").disabled = !d || busy;
-}
-// フォルダを選べない端末（iPhone・iPad）では「フォルダを追加」を出さない
-$("d-l-dir-btn").hidden = !("webkitdirectory" in document.createElement("input")) || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-for (const id of ["d-l-dir", "d-l-files"]) $(id).onchange = e => {
-  const seen = new Set(localPool.map(f => f.name + "/" + f.size));
-  for (const f of e.target.files) if (/\.(json|mp3|m4a)$/i.test(f.name) && !seen.has(f.name + "/" + f.size)) localPool.push(f);
-  e.target.value = ""; renderLocalPool();
+// ---- データ：フォルダを選ぶ欄（A の ① と B で同じ形）。dist と Sounds を別々に選ぶ ----
+//   フォルダを選べる端末（PC）は「フォルダを選ぶ」。iPhone・iPad は「ファイルを追加」を何回か押して足していく
+const canPickDir = "webkitdirectory" in document.createElement("input") && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const SLOT = {
+  dist: { label: "dist フォルダ", accept: ".json,.m4a,application/json,audio/mp4,audio/x-m4a", keep: /\.(json|m4a)$/i,
+    sum: fs => { const { data: d, ja } = classifyFiles(fs); return `data.json ${d ? "あり" : "なし"}・日本語の音声 ${ja.size} 件`; } },
+  sounds: { label: "Sounds フォルダ", accept: ".mp3,audio/mpeg", keep: /\.mp3$/i, sum: fs => `英語の音声 ${classifyFiles(fs).en.size} 件` },
 };
-$("d-l-reset").onclick = () => { localPool = []; renderLocalPool(); };
+const picked = { "a-dist": [], "a-sounds": [], "b-dist": [], "b-sounds": [] };
+function renderSlot(el) {
+  const s = SLOT[el.dataset.slot.slice(2)], fs = picked[el.dataset.slot];
+  el.querySelector(".pick-state").textContent = fs.length ? s.sum(fs) : "まだ選んでいません";
+  el.querySelector(".pick-reset").hidden = !fs.length;
+  $("d-l-import").disabled = busy || !classifyFiles(picked["b-dist"]).data || !picked["b-sounds"].length;
+}
+for (const el of document.querySelectorAll(".pick-slot")) {
+  const s = SLOT[el.dataset.slot.slice(2)];
+  const dir = canPickDir || el.dataset.slot.startsWith("a-"); // A の ① は PC だけで出る
+  el.innerHTML = `<span class="pick-name">${s.label}</span>
+    <label class="btn small file-btn">${dir ? "フォルダを選ぶ" : "ファイルを追加"}<input type="file" multiple hidden ${dir ? "webkitdirectory" : `accept="${s.accept}"`}></label>
+    <button type="button" class="btn small pick-reset" hidden>選び直す</button>
+    <span class="pick-state hint"></span>`;
+  el.querySelector("input").onchange = e => {
+    const fs = picked[el.dataset.slot];
+    if (dir) fs.length = 0; // フォルダは選び直し。ファイルは足していく
+    const seen = new Set(fs.map(f => f.name + "/" + f.size));
+    for (const f of e.target.files) if (s.keep.test(f.name) && !seen.has(f.name + "/" + f.size)) fs.push(f);
+    e.target.value = ""; renderSlot(el);
+  };
+  el.querySelector(".pick-reset").onclick = () => { picked[el.dataset.slot].length = 0; renderSlot(el); };
+  renderSlot(el);
+}
+$("d-l-ios").hidden = canPickDir;
 $("d-l-import").onclick = async () => {
   if (busy) return;
   busy = true; $("d-l-import").disabled = true;
@@ -1427,7 +1445,7 @@ $("d-l-import").onclick = async () => {
     player.stop();
     const v = $("d-levels").value;
     const levels = v ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(v.split("-").map(Number)) : null;
-    const msg = await importFromFiles(localPool, progress, levels);
+    const msg = await importFromFiles([...picked["b-dist"], ...picked["b-sounds"]], progress, levels);
     const r = await (await caches.open(STORE)).match(dataKey);
     data = setData(await r.json());
     setupFilters(); reload();
@@ -1436,7 +1454,6 @@ $("d-l-import").onclick = async () => {
   finally {
     busy = false; bar.hidden = true;
     for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = false;
-    renderLocalPool(); renderDevice();
+    for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el); renderDevice();
   }
 };
-renderLocalPool();

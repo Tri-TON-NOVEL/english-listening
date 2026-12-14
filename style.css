@@ -316,3 +316,8 @@ dialog .row { flex-wrap: wrap; }
 .transport .play svg { margin-left: 3px; }
 .transport .play.is-pause svg, .bgmbar .bgm-play svg { margin-left: 0; }
 .transport button:disabled { opacity: .35; }
+/* データ：フォルダを選ぶ欄（A・B 共通の形） */
+.pick-slot { display: grid; grid-template-columns: auto auto 1fr; align-items: center; gap: 4px 8px; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.pick-slot .pick-name { grid-column: 1 / -1; font-size: 14px; font-weight: 600; }
+.pick-slot .pick-state { grid-column: 1 / -1; margin: 0; }
+.pick-slot .pick-reset[hidden] + .pick-state { grid-column: 2 / -1; }
