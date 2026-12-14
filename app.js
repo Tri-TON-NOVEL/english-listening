@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v82"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v83"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -378,7 +378,7 @@ const autoShadow = () => testing() && shadowing() && !settings.shadowButton && !
 let autoToken = 0, autoTimer = null;
 // 一時停止：音声はその場で止める。自動のシャドーイングは区切り（音声が流れ終わった後・判定の後）で止まり、「再開」で続きから
 let paused = false, resumeFn = null;
-const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); $("status").textContent = "⏸ 一時停止中。▶ で続けます。"; return true; } return false; };
+const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); return true; } return false; };
 const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; stopVoiceAudio(); };
 const playTest = (it, lang) => {
   const p = player.playOnce(it, lang);
@@ -577,7 +577,7 @@ function togglePause() {
   paused = true;
   if (!autoShadow() || !rec) { if (!player.once.paused && !autoShadow()) player.once.pause(); window.speechSynthesis?.pause(); } // 音声はその場で止める（自動のシャドーイングは流れ終わるまで待つ）
   if (autoTimer) { clearTimeout(autoTimer); autoTimer = null; const it = player.current; holdOr(() => { if (player.current === it && tstate.result) judge(tstate.result.ok); }); }
-  else $("status").textContent = autoShadow() && (rec || !player.once.paused) ? "⏸ 区切りのいいところで止めます…" : "⏸ 一時停止中。▶ で続けます。";
+  else $("status").textContent = autoShadow() && (rec || !player.once.paused) ? "⏸ 区切りのいいところで止めます…" : "";
   renderTestControls(); renderKnownBtn();
 }
 // ▶ ボタン：学習と同じく、押すたびに 再生 ⇔ 一時停止（止まっていればスタート）
