@@ -22,7 +22,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v79"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v80"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -1045,7 +1045,8 @@ async function runDrive(action) {
     localStorage.setItem("uew-last-error", JSON.stringify({ at: new Date().toLocaleString("ja-JP"), name: e.name, message: e.message, status: e.status || "" }));
   } finally {
     busy = false; bar.hidden = true;
-    for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = false;
+    for (const id of ["d-download", "d-clear"]) $(id).disabled = false;
+    for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el);
     renderDevice();
   }
 }
@@ -1416,6 +1417,7 @@ function renderSlot(el) {
   el.querySelector(".pick-state").textContent = fs.length ? s.sum(fs) : "まだ選んでいません";
   el.querySelector(".pick-reset").hidden = !fs.length;
   $("d-l-import").disabled = busy || !classifyFiles(picked["b-dist"]).data || !picked["b-sounds"].length;
+  $("d-upload").disabled = busy || !classifyFiles(picked["a-dist"]).data || !picked["a-sounds"].length;
 }
 for (const el of document.querySelectorAll(".pick-slot")) {
   const s = SLOT[el.dataset.slot.slice(2)];
@@ -1453,7 +1455,7 @@ $("d-l-import").onclick = async () => {
   } catch (e) { $("d-status").textContent = e.message; }
   finally {
     busy = false; bar.hidden = true;
-    for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = false;
+    for (const id of ["d-download", "d-clear"]) $(id).disabled = false;
     for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el); renderDevice();
   }
 };
