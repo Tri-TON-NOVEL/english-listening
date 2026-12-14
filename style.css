@@ -305,3 +305,6 @@ dialog .row { flex-wrap: wrap; }
 .m-list li span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .m-list li.now span:first-child { color: var(--accent); font-weight: 600; }
 .subbar .bgm-btn { font-size: 15px; padding: 0 10px; line-height: 24px; }
+.d-local { margin-top: 10px; }
+.d-local summary { cursor: pointer; font-size: 14px; color: var(--accent); }
+.d-local .row { margin-top: 6px; gap: 8px; }

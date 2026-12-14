@@ -534,3 +534,60 @@ async function syncFile(token, FILE, local, merge) {
   }
   return merged;
 }
+
+// ================= フォルダ（ファイル）→ 端末（Google を使わない） =================
+// files: 選んだファイルを全部まとめたもの（dist の data.json と ja の .m4a、Sounds の .mp3）。
+// 置き方は Google Drive から取り込んだときと同じ（Cache Storage）。levels: 取り込むレベル（省略で全部）
+export function classifyFiles(files) {
+  const data = files.find(f => f.name === "data.json" && !/(^|\/)ja\//.test(f.webkitRelativePath || ""));
+  const en = new Map(), ja = new Map();
+  for (const f of files) { if (/\.mp3$/i.test(f.name)) en.set(f.name, f); else if (/\.m4a$/i.test(f.name)) ja.set(f.name, f); }
+  return { data, en, ja };
+}
+export async function importFromFiles(files, progress, levels = null) {
+  const { data: dataFile, en, ja } = classifyFiles(files);
+  if (!dataFile) throw new Error("data.json がありません。dist フォルダ（またはその中の data.json）を選んでください。");
+  const data = JSON.parse(await dataFile.text());
+  delete data.audioPaths;
+  // ファイル → レベル（最初に出てきた単語・例文のレベル）
+  const level = { en: new Map(), ja: new Map() };
+  const note = (kind, a, lv) => { if (a?.file && !level[kind].has(a.file)) level[kind].set(a.file, lv); };
+  for (const w of data.words) { note("en", w.audio, w.level); note("ja", w.jaAudio, w.level); note("ja", w.jaAudioAll, w.level); }
+  for (const s of data.sentences) { const lv = Math.ceil(s.from / 1000); note("en", s.audio, lv); note("ja", s.jaAudio, lv); }
+  const want = lv => !levels || levels.includes(lv);
+  const missing = [];
+  for (const [kind, map] of [["en", en], ["ja", ja]]) for (const [f, lv] of level[kind]) if (want(lv) && !map.has(f)) missing.push(f);
+  if (missing.length) throw new Error(`選んだ中に無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。dist の ja と Sounds の音声も選んでください。`);
+
+  if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
+  const cache = await caches.open(STORE);
+  progress("単語データを取り込んでいます…", 0);
+  await cache.put(dataKey, new Response(new Blob([JSON.stringify(data)], { type: "application/json" }), { headers: { "Content-Type": "application/json" } }));
+  const prev = deviceState();
+  const state = { built: data.built, uploaded: "フォルダから " + new Date().toLocaleString("ja-JP"), packs: { ...(prev?.packs || {}) } };
+  localStorage.setItem(STATE_KEY, JSON.stringify(state));
+
+  // レベル×英/日 ごとに取り込み、1つ終わるごとに記録（途中で止まっても、終わった分は使える）
+  const groups = [];
+  for (let lv = 1; lv <= 12; lv++) if (want(lv)) for (const kind of ["en", "ja"]) {
+    const names = [...level[kind]].filter(([, l]) => l === lv).map(([n]) => n).sort();
+    if (names.length) groups.push({ lv, kind, names, size: names.reduce((a, n) => a + (kind === "en" ? en : ja).get(n).size, 0) });
+  }
+  const total = groups.reduce((a, g) => a + g.size, 0);
+  let got = 0;
+  for (const [k, g] of groups.entries()) {
+    const src = g.kind === "en" ? en : ja, type = g.kind === "en" ? "audio/mpeg" : "audio/mp4";
+    const label = `音声を取り込んでいます ${k + 1}/${groups.length}（レベル${g.lv} ${g.kind === "en" ? "英語" : "日本語"}）`;
+    for (const n of g.names) {
+      const f = src.get(n);
+      try { await cache.put(audioKey(n, g.kind), new Response(f, { headers: { "Content-Type": type } })); }
+      catch (e) { throw new Error(`ファイルを読めません：${f.webkitRelativePath || n}（${e.name}）。選び直してください。`); }
+      got += f.size; progress(`${label}  ${mb(got)} / ${mb(total)}`, got / total);
+    }
+    const name = `L${String(g.lv).padStart(2, "0")}-${g.kind}`;
+    state.packs[name] = { sig: "local:" + await hash(g.names.join("|")), level: g.lv, kind: g.kind, size: g.size };
+    localStorage.setItem(STATE_KEY, JSON.stringify(state));
+  }
+  const have = Object.values(state.packs).reduce((a, p) => a + p.size, 0);
+  return `取り込みました（単語 ${data.words.length}・例文 ${data.sentences.length}・音声 ${mb(got)}。この端末の音声は計 ${mb(have)}）。`;
+}

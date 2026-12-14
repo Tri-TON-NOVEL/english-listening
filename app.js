@@ -3,7 +3,7 @@
 
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
+import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles } from "./drive.js";
 import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems, snapshot, restoreRec } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
@@ -14,7 +14,7 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v72"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v73"; // sw.js の CACHE の番号と合わせる
 const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
 const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
@@ -1393,3 +1393,42 @@ $("m-clear").onclick = async () => {
   music.stop(); await clearTracks(); await music.reload(); renderMusicSettings();
 };
 music.reload();
+
+// ---- データ：Google を使わず、フォルダ（ファイル）から取り込む ----
+let localPool = [];
+function renderLocalPool() {
+  const { data: d, en, ja } = classifyFiles(localPool);
+  $("d-l-count").textContent = localPool.length ? `選んだもの：data.json ${d ? "あり" : "なし"}・英語の音声 ${en.size} 件・日本語の音声 ${ja.size} 件` : "まだ選んでいません。";
+  $("d-l-import").disabled = !d || busy;
+}
+// フォルダを選べない端末（iPhone・iPad）では「フォルダを追加」を出さない
+$("d-l-dir-btn").hidden = !("webkitdirectory" in document.createElement("input")) || /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+for (const id of ["d-l-dir", "d-l-files"]) $(id).onchange = e => {
+  const seen = new Set(localPool.map(f => f.name + "/" + f.size));
+  for (const f of e.target.files) if (/\.(json|mp3|m4a)$/i.test(f.name) && !seen.has(f.name + "/" + f.size)) localPool.push(f);
+  e.target.value = ""; renderLocalPool();
+};
+$("d-l-reset").onclick = () => { localPool = []; renderLocalPool(); };
+$("d-l-import").onclick = async () => {
+  if (busy) return;
+  busy = true; $("d-l-import").disabled = true;
+  for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = true;
+  const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
+  const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
+  try {
+    player.stop();
+    const v = $("d-levels").value;
+    const levels = v ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(v.split("-").map(Number)) : null;
+    const msg = await importFromFiles(localPool, progress, levels);
+    const r = await (await caches.open(STORE)).match(dataKey);
+    data = setData(await r.json());
+    setupFilters(); reload();
+    progress(msg, 1);
+  } catch (e) { $("d-status").textContent = e.message; }
+  finally {
+    busy = false; bar.hidden = true;
+    for (const id of ["d-download", "d-upload", "d-clear"]) $(id).disabled = false;
+    renderLocalPool(); renderDevice();
+  }
+};
+renderLocalPool();

@@ -225,7 +225,7 @@
       </fieldset>
     </section>
     <section data-panel="data">
-      <p class="hint">単語・例文・音声は、あなたの Google Drive のアプリ専用領域にだけ置きます（Drive の一覧には出ません）。</p>
+      <p class="hint">単語・例文・音声は、あなたの Google Drive のアプリ専用領域（Drive の一覧には出ません）か、手元のフォルダから、この端末に取り込みます。</p>
       <fieldset>
         <legend>この端末に取り込む</legend>
         <p id="d-device" class="hint"></p>
@@ -239,6 +239,17 @@
           </select>
         </label>
         <div class="row"><button type="button" id="d-download" class="btn primary">Google Drive から取り込む</button></div>
+        <details class="d-local" id="d-local">
+          <summary>Google を使わず、フォルダ（ファイル）から取り込む</summary>
+          <p class="hint">dist フォルダ（data.json と ja の音声）と、本の音声の Sounds フォルダを選びます。何回かに分けて追加できます。iPhone・iPad では「ファイル」で各フォルダを開き、「選択」→ 全部選んでください（data.json・ja の中・Sounds の各フォルダ）。</p>
+          <div class="row">
+            <label class="btn file-btn" id="d-l-dir-btn">フォルダを追加<input type="file" id="d-l-dir" webkitdirectory multiple hidden></label>
+            <label class="btn file-btn">ファイルを追加<input type="file" id="d-l-files" multiple accept=".json,.mp3,.m4a,application/json,audio/mpeg,audio/mp4,audio/x-m4a" hidden></label>
+            <button type="button" class="btn small" id="d-l-reset">選び直す</button>
+          </div>
+          <p class="hint" id="d-l-count"></p>
+          <div class="row"><button type="button" id="d-l-import" class="btn primary" disabled>選んだものから取り込む</button></div>
+        </details>
         <progress id="d-progress" max="1" value="0" hidden></progress>
         <p id="d-status" class="hint" aria-live="polite"></p>
       </fieldset>
