@@ -239,7 +239,14 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
     </section>
     <section data-panel="data">
       <fieldset>
-        <legend>この端末のデータ</legend>
+        <legend>どちらのデータを取り込むか</legend>
+        <select id="d-book" aria-label="取り込むデータ"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option></select>
+        <p class="hint uew-only">使うもの：<b>dist フォルダ</b>（data.json と日本語の音声）と、本の音声の <b>Sounds フォルダ</b>。</p>
+        <p class="hint deru-only">使うもの：問題データの <b>questions.json</b> と、本の音声（Deru1000_0001.mp3 など）の <b>Sounds フォルダ</b>。</p>
+        <p class="hint">選ぶと、下の欄がその本のものに替わります（左上の選択も一緒に替わります）。</p>
+      </fieldset>
+      <fieldset>
+        <legend>この端末のデータ（<span data-book-name></span>）</legend>
         <p id="d-device" class="hint"></p>
         <label class="uew-only">取り込むレベル
           <select id="d-levels">
@@ -292,8 +299,8 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
       </fieldset>
 
       <fieldset>
-        <legend>この端末のデータを消す</legend>
-        <p class="hint">取り込んだ単語・例文・音声をこの端末から消します（Google Drive や元のフォルダのデータと、覚えた・テストの記録は消えません）。</p>
+        <legend>この端末のデータを消す（<span data-book-name></span>）</legend>
+        <p class="hint">取り込んだ「<span data-book-name></span>」のデータと音声だけを、この端末から消します（Google Drive や元のフォルダのデータと、覚えた・テストの記録は消えません）。</p>
         <div class="row"><button type="button" id="d-clear" class="btn danger">この端末のデータを消す</button></div>
       </fieldset>
     </section>

@@ -23,7 +23,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v84"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v85"; // sw.js の CACHE の番号と合わせる
 const SKEY = BOOK + "-settings-v1", UKEY = BOOK + "-ui-v1"; // 設定と範囲は本ごと
 if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開いたとき：速さ・音楽などは究極の英単語の設定を引き継ぐ
   const s = JSON.parse(localStorage.getItem("uew-settings-v1") || "{}");
@@ -32,7 +32,24 @@ if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開い�
 const ALL_LV = () => Array.from({ length: LEVELS }, (_, i) => i + 1);
 // アプリの選択（究極の英単語 / でる1000問）。選んだ本で画面を開き直す
 $("book").value = BOOK;
-$("book").onchange = e => { localStorage.setItem(BOOK_KEY, e.target.value); location.reload(); };
+const OPEN_DATA = "uew-open-data"; // 開き直したあとに、データの画面をもう一度出す印
+function switchBook(v, openData = false) {
+  if (busy) { $("book").value = $("d-book").value = BOOK; $("status").textContent = $("d-status").textContent = "取り込み・保存の途中なので、終わってから切り替えてください。"; return; }
+  localStorage.setItem(BOOK_KEY, v);
+  if (openData) sessionStorage.setItem(OPEN_DATA, "1");
+  location.reload();
+}
+$("book").onchange = e => switchBook(e.target.value);
+$("d-book").onchange = e => switchBook(e.target.value, true);
+for (const el of document.querySelectorAll("[data-book-name]")) el.textContent = BOOK_NAME;
+// データの画面の本の一覧：この端末に取り込んであるかも添える
+function renderDataBook() {
+  for (const o of $("d-book").options) {
+    let st = null; try { st = JSON.parse(localStorage.getItem(o.value + "-book-state")); } catch {}
+    o.textContent = (o.dataset.name ||= o.textContent) + (st ? "（取り込み済み）" : "（まだ）");
+  }
+  $("d-book").value = BOOK;
+}
 document.title = BOOK_NAME + (isQuiz ? "" : " リスニング");
 $("r-lv-word").textContent = LV_WORD;
 for (const id of ["r-from", "r-to"]) $(id).max = LAST_NO;
@@ -1071,6 +1088,7 @@ $("settings-dialog").addEventListener("change", e => {
 // ---- データ（Google Drive）ダイアログ ----
 const fmtMB = n => (n / 1048576).toFixed(0) + "MB";
 function renderDevice() {
+  renderDataBook();
   const st = deviceState();
   if (data?.dev && !st) { $("d-device").textContent = "開発用サーバーの dist / Sounds を使っています（端末には保存していません）。"; return; }
   if (!st) { $("d-device").textContent = "まだ取り込んでいません。"; return; }
@@ -1177,9 +1195,11 @@ function setupFilters() {
     navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
   }
   data = await loadData();
-  if (!data) { renderCard(); renderSummary(); return; }
+  const again = sessionStorage.getItem(OPEN_DATA); sessionStorage.removeItem(OPEN_DATA);
+  if (!data) { renderCard(); renderSummary(); if (again) openSettings("data"); return; }
   setupFilters();
   reload();
+  if (again) openSettings("data");
 })();
 $("s-reset-plays").onclick = () => {
   if (!confirm("すべての単語・例文の「聞いた回数」を 0 に戻します。同期すると、ほかの端末の回数も 0 になります。覚えたチェックとテストの記録は残ります。よろしいですか？")) return;
