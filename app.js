@@ -1,7 +1,7 @@
 // 画面の組み立てと操作
 "use strict";
 
-import { BOOK, BOOK_KEY, BOOK_NAME, isQuiz, UNIT, LEVELS, LAST_NO, lvOf, lvName, lvShort, LV_WORD, AB } from "./book.js";
+import { BOOK, BOOK_KEY, BOOK_NAME, quiz, isQuiz, UNIT, LEVELS, LAST_NO, lvOf, lvName, lvShort, LV_WORD, AB } from "./book.js";
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles, remoteInfo, setRemote, checkRemote } from "./drive.js";
@@ -23,7 +23,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v86"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v87"; // sw.js の CACHE の番号と合わせる
 const SKEY = BOOK + "-settings-v1", UKEY = BOOK + "-ui-v1"; // 設定と範囲は本ごと
 if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開いたとき：速さ・音楽などは究極の英単語の設定を引き継ぐ
   const s = JSON.parse(localStorage.getItem("uew-settings-v1") || "{}");
@@ -154,7 +154,7 @@ function boldWords(s) {
 }
 const posTag = p => p ? `<span class="pos">${esc(p)}</span>` : "";
 // カードの上の番号（例文：PS番号・レベル・カテゴリ／でる1000問：本冊と別冊の番号）
-const metaOf = s => s.quiz ? `<span>本冊 ${s.id}</span><span>別冊 ${String(s.quiz.knockNo).padStart(4, "0")}</span>` : `<span>${esc(s.id)}</span><span>Lv.${lvOf(s.from)}</span><span>${esc(s.category)}</span>`;
+const metaOf = s => BOOK === "goi" ? `<span>問題 ${s.id}</span><span>ドリル ${Math.ceil(s.from / 8)}</span>` : s.quiz ? `<span>本冊 ${s.id}</span><span>別冊 ${String(s.quiz.knockNo).padStart(4, "0")}</span>` : `<span>${esc(s.id)}</span><span>Lv.${lvOf(s.from)}</span><span>${esc(s.category)}</span>`;
 // 4択の選択肢。pick: 選んだ記号（"" = わからない）。答えたあとは正解と間違いに色を付ける
 const choiceList = (q, open, pick) => `<div class="choices" role="group" aria-label="選択肢">${AB.map(a => `<button type="button" class="choice${open && a === q.answer ? " correct" : open && a === pick ? " incorrect" : ""}" data-choice="${a}" lang="en" ${open ? "disabled" : ""}><span class="ab">${a}</span><span>${esc(q.choices[a])}</span>${open && a === q.answer ? `<span class="mark">○ 正解</span>` : open && a === pick ? `<span class="mark">×</span>` : ""}</button>`).join("")}</div>`;
 const jaClass = () => settings.jaDisplay !== "tap" ? "ja" : revealed ? "ja open" : "ja hidden"; // タップで表示：押すたびに開く ⇔ 閉じる
@@ -181,6 +181,7 @@ function sentenceDetail(s) {
     <div class="sub">
       ${choosing() ? "" : choiceList(s.quiz, true, null)}
       ${s.ja && testing() ? `<h3>和訳</h3><p class="p-ja book-note">${esc(s.ja)}</p>` : ""}
+      ${s.quiz.point ? `<h3>ポイント</h3><p class="book-note"><b>${esc(s.quiz.point.split("\n")[0])}</b>${esc(s.quiz.point.slice(s.quiz.point.split("\n")[0].length))}</p>` : ""}
       <h3>本の解説</h3><p class="book-note">${s.quiz.explanation ? esc(s.quiz.explanation) : `<span class="hint">この問題の解説はデータに入っていません（下の「ChatGPT に聞く」で作れます）。</span>`}</p>
       ${s.quiz.notes ? `<h3>TEX's notes</h3><p class="book-note">${esc(s.quiz.notes)}</p>` : ""}
       ${s.quiz.vocab ? `<h3>注（語句）</h3><p class="book-note">${esc(s.quiz.vocab)}</p>` : ""}
@@ -1011,7 +1012,7 @@ function errReport() {
   for (const [k, note] of errList().sort((a, b) => a[0].localeCompare(b[0]))) {
     if (k[0] === "s") {
       const s = data?.sentenceById.get(k.slice(1));
-      lines.push(`[${isQuiz ? "本冊" : "例文"} ${k.slice(1)}] ${s ? s.en + " ／ " + s.ja : ""}\n  メモ: ${note || "（なし）"}`);
+      lines.push(`[${BOOK === "goi" ? "問題" : isQuiz ? "本冊" : "例文"} ${k.slice(1)}] ${s ? s.en + " ／ " + s.ja : ""}\n  メモ: ${note || "（なし）"}`);
     } else {
       const w = data?.wordByNo.get(+k.slice(1));
       lines.push(`[単語 ${k.slice(1).padStart(5, "0")}] ${w ? w.word + " ／ " + w.senses.map(x => (x.pos ? x.pos + " " : "") + x.text).join("；") : ""}\n  メモ: ${note || "（なし）"}`);
@@ -1503,7 +1504,7 @@ const SLOT = {
     sum: fs => { const { data: d, ja } = classifyFiles(fs); return `data.json ${d ? "あり" : "なし"}・日本語の音声 ${ja.size} 件`; } },
   sounds: { label: "Sounds フォルダ", accept: ".mp3,audio/mpeg", keep: /\.mp3$/i, sum: fs => `英語の音声 ${classifyFiles(fs).en.size} 件` },
 };
-if (isQuiz) SLOT.dist = { label: "問題データ（questions.json）", file: true, accept: ".json,application/json", keep: /\.json$/i, sum: fs => classifyFiles(fs).data ? "問題データ あり" : "questions.json ではありません" };
+if (isQuiz) SLOT.dist = { label: `問題データ（${quiz.file}）`, file: true, accept: ".json,application/json", keep: /\.json$/i, sum: fs => classifyFiles(fs).data ? "問題データ あり" : `${quiz.file} ではありません` };
 const picked = { "a-dist": [], "a-sounds": [], "b-dist": [], "b-sounds": [] };
 function renderSlot(el) {
   const s = SLOT[el.dataset.slot.slice(2)], fs = picked[el.dataset.slot];

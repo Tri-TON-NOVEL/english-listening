@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <script>
-// 前に選んだ本（究極の英単語 / でる1000問）。画面を組み立てる前に決める
-try { document.documentElement.dataset.book = localStorage.getItem("uew-book") === "deru" ? "deru" : "uew"; } catch {}
+// 前に選んだ本（究極の英単語 / でる1000問 / 語彙・熟語1000問）。画面を組み立てる前に決める
+try { const b = localStorage.getItem("uew-book"); document.documentElement.dataset.book = b === "deru" || b === "goi" ? b : "uew"; } catch {}
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e8784a">
@@ -16,7 +16,7 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
 </head>
 <body>
 <header class="top">
-  <select id="book" class="book-select" aria-label="アプリの選択"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option></select>
+  <select id="book" class="book-select" aria-label="アプリの選択"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option><option value="goi">語彙・熟語1000問</option></select>
   <nav class="tabs" role="tablist"><!-- 例文・単語の切り替えは、究極の英単語だけ -->
     <button role="tab" data-mode="sentence" id="tab-sentence">例文</button>
     <button role="tab" data-mode="word" id="tab-word">単語</button>
@@ -38,7 +38,7 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
     <button data-v="both">英→日</button><button data-v="en">英のみ</button>
   </div>
   <div class="seg test-only" id="test-dir" role="radiogroup" aria-label="出題のしかた">
-    <button data-v="choice" class="deru-only">4択</button><button data-v="en-ja" class="uew-only">英→意味</button><button data-v="ja-en" class="uew-only">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
+    <button data-v="choice" class="quiz-only">4択</button><button data-v="en-ja" class="uew-only">英→意味</button><button data-v="ja-en" class="uew-only">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
   </div>
   <label class="speed">英 <output id="en-rate-out"></output><input type="range" id="en-rate" min="0.5" max="3" step="0.1"></label>
 </section>
@@ -176,7 +176,7 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
       <fieldset>
         <legend>表示</legend>
         <label>日本語の表示 <select id="s-ja-display"><option value="always">いつも表示</option><option value="tap">タップで表示</option><option value="hide">表示しない</option></select></label>
-        <label><input type="checkbox" id="s-bold"> <span class="uew-only">例文の見出し語を太字にする</span><span class="deru-only">空所に入る正解を太字にする</span></label>
+        <label><input type="checkbox" id="s-bold"> <span class="uew-only">例文の見出し語を太字にする</span><span class="quiz-only">空所に入る正解を太字にする</span></label>
       </fieldset>
     </section>
 
@@ -240,9 +240,10 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
     <section data-panel="data">
       <fieldset>
         <legend>どちらのデータを取り込むか</legend>
-        <select id="d-book" aria-label="取り込むデータ"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option></select>
+        <select id="d-book" aria-label="取り込むデータ"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option><option value="goi">語彙・熟語1000問</option></select>
         <p class="hint uew-only">使うもの：<b>dist フォルダ</b>（data.json と日本語の音声）と、本の音声の <b>Sounds フォルダ</b>。</p>
         <p class="hint deru-only">使うもの：問題データの <b>questions.json</b> と、本の音声（Deru1000_0001.mp3 など）の <b>Sounds フォルダ</b>。</p>
+        <p class="hint goi-only">使うもの：問題データの <b>goi-questions.json</b> と、合成音（Goi1000_0001.mp3 など）の <b>Sounds フォルダ</b>。</p>
         <p class="hint">選ぶと、下の欄がその本のものに替わります（左上の選択も一緒に替わります）。</p>
       </fieldset>
       <fieldset>
@@ -282,7 +283,7 @@ try { document.documentElement.dataset.book = localStorage.getItem("uew-book") =
       <fieldset id="d-local">
         <legend>B. フォルダから取り込む（Google を使わない）</legend>
         <p class="hint uew-only">この端末で dist フォルダと Sounds フォルダを直接選んで取り込みます。</p>
-        <p class="hint deru-only">この端末で問題データ（questions.json）と Sounds フォルダを直接選んで取り込みます。問題データを直したときは、問題データだけ選べば入れ替わります（音声と記録はそのまま）。</p>
+        <p class="hint quiz-only">この端末で問題データ（<span class="deru-only">questions.json</span><span class="goi-only">goi-questions.json</span>）と Sounds フォルダを直接選んで取り込みます。問題データを直したときは、問題データだけ選べば入れ替わります（音声と記録はそのまま）。</p>
         <div class="pick-slot" data-slot="b-dist"></div>
         <div class="pick-slot" data-slot="b-sounds"></div>
         <p class="hint ios-only-hint" id="d-l-ios">iPhone・iPad ではフォルダを選べないので、「ファイルを追加」を押し、「ファイル」で各フォルダを開いて「選択」→ 全部を選びます<span class="uew-only">（dist は data.json と ja の中、Sounds は中の各フォルダ）</span>。</p>

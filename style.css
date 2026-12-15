@@ -164,9 +164,9 @@ dialog .dlg-title h2 { margin: 0; }
 /* スマホの幅で詰まらないように */
 /* アプリの選択（究極の英単語 / でる1000問）と、本ごとに出し分ける部品 */
 .book-select { flex: none; max-width: 9.5em; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
-[data-book="deru"] .uew-only, [data-book="uew"] .deru-only { display: none !important; }
-[data-book="deru"] .tabs button { display: none; }
-[data-book="deru"] .lv-checks { grid-template-columns: repeat(4, 1fr); }
+html:not([data-book="uew"]) .uew-only, [data-book="uew"] .quiz-only, html:not([data-book="deru"]) .deru-only, html:not([data-book="goi"]) .goi-only { display: none !important; }
+html:not([data-book="uew"]) .tabs button { display: none; }
+html:not([data-book="uew"]) .lv-checks { grid-template-columns: repeat(4, 1fr); }
 /* 4択 */
 .choices { display: grid; gap: 8px; margin: 14px 0 6px; }
 .choice { display: flex; align-items: baseline; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 12px; padding: 10px 14px; font-size: 17px; }

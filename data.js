@@ -3,10 +3,10 @@
 // 開発: 端末に無ければ開発用サーバー（tools/serve.ps1）の dist/ と Sounds/ から読む
 "use strict";
 
-import { isQuiz, quizData } from "./book.js";
+import { quiz, isQuiz, quizData } from "./book.js";
 
-export const STORE = isQuiz ? "deru-book-v1" : "uew-book-v1"; // 書籍データを置く Cache Storage の名前（本ごとに分ける）
-const base = new URL(isQuiz ? "./_deru/" : "./_book/", location.href).href; // 保存用のキー（実在しない URL）
+export const STORE = quiz ? quiz.store : "uew-book-v1"; // 書籍データを置く Cache Storage の名前（本ごとに分ける）
+const base = new URL(quiz ? quiz.base : "./_book/", location.href).href; // 保存用のキー（実在しない URL）
 export const dataKey = base + "data.json";
 export const audioKey = (file, kind) => base + kind + "/" + encodeURIComponent(file);
 

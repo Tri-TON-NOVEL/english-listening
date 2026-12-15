@@ -6,14 +6,14 @@
 "use strict";
 
 import { STORE, dataKey, audioKey } from "./data.js";
-import { BOOK, isQuiz, lvOf, lvName, readQuestions, quizAudio } from "./book.js";
+import { BOOK, quiz, isQuiz, lvOf, lvName, readQuestions, quizAudio, quizAudioNo } from "./book.js";
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
 // 本ごとに、Drive のファイル名の頭と、この端末での記録の置き場所を分ける
 // （保存のときの片付けは PREFIX で始まるファイルだけが対象。学習の記録のファイル名は PREFIX で始めない）
-const PREFIX = isQuiz ? "d1k-" : "uew-";
+const PREFIX = quiz ? quiz.drive : "uew-";
 const MANIFEST = PREFIX + "manifest.json";   // 小さな目印ファイル（本体の manifest の場所だけを書く）
 const STATE_KEY = BOOK + "-book-state";
 const DATA_NAME = isQuiz ? "問題データ" : "単語データ";
@@ -492,7 +492,7 @@ export async function diagnose(clientId, log, files = []) {
 // ================= 学習の記録の同期 =================
 // Drive のアプリ専用領域の記録ファイル（gzip の JSON）を読み、この端末の記録とまとめて書き戻す。
 // 名前に "uew-" を含めない（書籍データの保存のときの片付けで消されないように）
-const RECORD = isQuiz ? "deru-" : "";
+const RECORD = quiz ? quiz.record : "";
 const PROGRESS_FILE = RECORD + "progress-v1.json.gz";
 export const hasToken = clientId => !!(granted?.clientId === clientId && Date.now() < granted.expires);
 
@@ -541,12 +541,12 @@ export function classifyFiles(files) {
 // 選んだファイル → データと音声（Drive への保存・フォルダからの取り込みで共通）。足りない音声があれば止める
 async function readBook(files, levels = null) {
   const { data: dataFile, en, ja } = classifyFiles(files);
-  if (!dataFile) throw new Error(isQuiz ? "questions.json がありません。問題データを選んでください。" : "data.json がありません。dist フォルダ（またはその中の data.json）を選んでください。");
+  if (!dataFile) throw new Error(isQuiz ? `${quiz.file} がありません。問題データを選んでください。` : "data.json がありません。dist フォルダ（またはその中の data.json）を選んでください。");
   // ファイル → レベル（最初に出てきた単語・例文のレベル）
   const level = { en: new Map(), ja: new Map() };
   if (isQuiz) {
     const data = readQuestions(JSON.parse(await dataFile.text()), new Date(dataFile.lastModified).toISOString());
-    for (const n of [...en.keys()]) { const m = /^Deru1000_(\d{4})\.mp3$/i.exec(n); if (m) level.en.set(n, lvOf(+m[1])); else en.delete(n); } // 本の音声以外は入れない
+    for (const n of [...en.keys()]) { const no = quizAudioNo(n); if (no != null) level.en.set(n, lvOf(no)); else en.delete(n); } // 本の音声以外は入れない
     const missing = en.size ? data.questions.map(q => quizAudio(q.bookNo)).filter(n => !en.has(n)) : []; // 音声なし＝問題データだけの入れ替え
     if (missing.length) throw new Error(`選んだ中に無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。Sounds フォルダを選び直してください。`);
     return { data, en, ja, level };
