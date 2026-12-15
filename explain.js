@@ -2,7 +2,9 @@
 //   文：この端末の localStorage と、Google Drive の記録ファイル（全端末共通）
 "use strict";
 
-const KEY = "uew-explain-v1";
+import { BOOK } from "./book.js";
+
+const KEY = BOOK + "-explain-v1"; // 本ごとに分ける
 let E = {};
 try { E = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
 const listeners = new Set();

@@ -4,7 +4,9 @@
 //   u: この項目を最後に変えた時刻（同期で、新しい方を残すのに使う）
 "use strict";
 
-const KEY = "uew-progress-v1";
+import { BOOK } from "./book.js";
+
+const KEY = BOOK + "-progress-v1"; // 本ごとに分ける
 let P = {};
 try { P = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch {}
 const listeners = new Set();

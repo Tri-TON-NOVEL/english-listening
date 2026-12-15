@@ -5,6 +5,7 @@
 "use strict";
 
 import { audioBytes } from "./data.js";
+import { lvOf } from "./book.js";
 export { wordJa } from "./text.js";
 
 const SR = 22050;              // つなげた音声のサンプリング周波数
@@ -108,7 +109,7 @@ async function cut(clip, kind, pre, post) {
 }
 
 // 項目のレベル（例文は番号から、単語はそのまま）と、そのレベルの最初・最後の位置
-const levelOf = it => it?.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it?.w?.level;
+const levelOf = it => it?.kind === "sentence" ? lvOf(it.s.from) : it?.w?.level;
 function levelBounds(items, i) { const lv = levelOf(items[i]); let a = i, b = i; while (a > 0 && levelOf(items[a - 1]) === lv) a--; while (b < items.length - 1 && levelOf(items[b + 1]) === lv) b++; return [a, b]; }
 
 // items[from..] から音声を1本につなげる。

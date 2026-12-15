@@ -2,6 +2,10 @@
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<script>
+// 前に選んだ本（究極の英単語 / でる1000問）。画面を組み立てる前に決める
+try { document.documentElement.dataset.book = localStorage.getItem("uew-book") === "deru" ? "deru" : "uew"; } catch {}
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e8784a">
 <title>究極の英単語 リスニング</title>
@@ -12,7 +16,8 @@
 </head>
 <body>
 <header class="top">
-  <nav class="tabs" role="tablist">
+  <select id="book" class="book-select" aria-label="アプリの選択"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option></select>
+  <nav class="tabs" role="tablist"><!-- 例文・単語の切り替えは、究極の英単語だけ -->
     <button role="tab" data-mode="sentence" id="tab-sentence">例文</button>
     <button role="tab" data-mode="word" id="tab-word">単語</button>
   </nav>
@@ -29,11 +34,11 @@
 <!-- 音楽（BGM）：英語とは別に流す。♪ 音楽 で出す・しまう -->
 <!-- 出し方の帯（学習：読み上げ方 ／ テスト：出題のしかた。速さはどちらにも） -->
 <section class="modebar">
-  <div class="seg learn-only" id="read-mode" role="radiogroup" aria-label="読み上げ方">
+  <div class="seg learn-only uew-only" id="read-mode" role="radiogroup" aria-label="読み上げ方">
     <button data-v="both">英→日</button><button data-v="en">英のみ</button>
   </div>
   <div class="seg test-only" id="test-dir" role="radiogroup" aria-label="出題のしかた">
-    <button data-v="en-ja">英→意味</button><button data-v="ja-en">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
+    <button data-v="choice" class="deru-only">4択</button><button data-v="en-ja" class="uew-only">英→意味</button><button data-v="ja-en" class="uew-only">日→英</button><button data-v="shadow">シャドー</button><button data-v="dict">書き取り</button>
   </div>
   <label class="speed">英 <output id="en-rate-out"></output><input type="range" id="en-rate" min="0.5" max="3" step="0.1"></label>
 </section>
@@ -57,7 +62,7 @@
     <button id="t-undo" class="chip test-only" hidden title="直前の ○ × を取り消す">↩ 取り消し</button>
   </div>
   <!-- 2段目：テストの ○ × -->
-  <div class="judge-row test-only">
+  <div class="judge-row test-only" id="judge-row">
     <button id="t-wrong" class="judge wrong">× 不正解</button>
     <button id="t-right" class="judge right">○ 正解</button>
   </div>
@@ -94,7 +99,7 @@
       </div>
       <div class="tab-head" data-panel="list">
         <div class="list-filter">
-          <select id="ls-kind" aria-label="種類"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
+          <select id="ls-kind" class="uew-only" aria-label="種類"><option value="">例文と単語</option><option value="s">例文だけ</option><option value="w">単語だけ</option></select>
           <select id="ls-filter" aria-label="絞り込み">
             <option value="any">記録のあるもの</option><option value="known">覚えた</option><option value="tested">テストしたもの</option>
             <option value="weak">苦手</option><option value="wrong">前回 ×</option><option value="played">聞いたもの</option><option value="err">OCR の誤り</option>
@@ -116,14 +121,14 @@
       <p class="hint" id="r-count"></p>
       <fieldset>
         <legend>どこを</legend>
-        <div class="lv-pick"><span>レベル</span><button type="button" class="btn small" id="r-lv-all">全部チェック</button><button type="button" class="btn small" id="r-lv-none">全部外す</button></div>
+        <div class="lv-pick"><span id="r-lv-word">レベル</span><button type="button" class="btn small" id="r-lv-all">全部チェック</button><button type="button" class="btn small" id="r-lv-none">全部外す</button></div>
         <div class="lv-checks" id="r-levels" role="group" aria-label="レベル"></div>
         <div class="row">
           <label>番号 <input type="number" id="r-from" min="1" max="12000" inputmode="numeric"></label>
           <span>〜</span>
           <label><input type="number" id="r-to" min="1" max="12000" inputmode="numeric"></label>
         </div>
-        <label class="only-sentence">カテゴリ <select id="r-category"><option value="">すべて</option></select></label>
+        <label class="only-sentence uew-only">カテゴリ <select id="r-category"><option value="">すべて</option></select></label>
         <label class="only-word"><input type="checkbox" id="r-toeic"> TOEIC頻出の単語だけ</label>
         <label class="only-word"><input type="checkbox" id="r-ps"> 例文（PS）の単語だけ</label>
       </fieldset>
@@ -141,6 +146,7 @@
       </fieldset>
       <fieldset>
         <legend>順番</legend>
+        <label class="deru-only"><input type="checkbox" id="r-knock"> 別冊（1000本ノック）の順番で出す</label>
         <label><input type="checkbox" id="r-shuffle"> シャッフル</label>
       </fieldset>
     </section>
@@ -153,24 +159,24 @@
       <fieldset>
         <legend>速さ</legend>
         <label>英語の速さ <output id="s-en-rate-out"></output><input type="range" id="s-en-rate" min="0.5" max="3" step="0.1"></label>
-        <label>日本語の速さ <output id="s-ja-rate-out"></output><input type="range" id="s-ja-rate" min="0.5" max="3" step="0.1"></label>
+        <label class="uew-only">日本語の速さ <output id="s-ja-rate-out"></output><input type="range" id="s-ja-rate" min="0.5" max="3" step="0.1"></label>
       </fieldset>
       <fieldset>
         <legend>間（秒）</legend>
-        <label>英語と日本語の間 <input type="number" id="s-gap" min="0" max="60" step="0.5" inputmode="decimal"></label>
+        <label class="uew-only">英語と日本語の間 <input type="number" id="s-gap" min="0" max="60" step="0.5" inputmode="decimal"></label>
         <label>次の項目までの間 <input type="number" id="s-interval" min="0" max="120" step="0.5" inputmode="decimal"></label>
       </fieldset>
       <fieldset>
         <legend>流し方</legend>
         <label>1項目の繰り返し <input type="number" id="s-repeat" min="1" max="10" step="1" inputmode="numeric"></label>
         <label><input type="checkbox" id="s-continuous"> 次の項目へ自動で進む（連続再生）</label>
-        <label>例文の英語音声 <select id="s-take"><option value="1">1回目の読み上げ</option><option value="2">2回目の読み上げ</option></select></label>
-        <label>単語の日本語 <select id="s-ja-scope"><option value="first">最初の意味だけ</option><option value="all">すべての意味</option></select></label>
+        <label class="uew-only">例文の英語音声 <select id="s-take"><option value="1">1回目の読み上げ</option><option value="2">2回目の読み上げ</option></select></label>
+        <label class="uew-only">単語の日本語 <select id="s-ja-scope"><option value="first">最初の意味だけ</option><option value="all">すべての意味</option></select></label>
       </fieldset>
       <fieldset>
         <legend>表示</legend>
         <label>日本語の表示 <select id="s-ja-display"><option value="always">いつも表示</option><option value="tap">タップで表示</option><option value="hide">表示しない</option></select></label>
-        <label><input type="checkbox" id="s-bold"> 例文の見出し語を太字にする</label>
+        <label><input type="checkbox" id="s-bold"> <span class="uew-only">例文の見出し語を太字にする</span><span class="deru-only">空所に入る正解を太字にする</span></label>
       </fieldset>
     </section>
 
@@ -235,7 +241,7 @@
       <fieldset>
         <legend>この端末のデータ</legend>
         <p id="d-device" class="hint"></p>
-        <label>取り込むレベル
+        <label class="uew-only">取り込むレベル
           <select id="d-levels">
             <option value="">すべて（約1.1GB）</option>
             <option value="1-3">レベル1〜3（第1巻）</option>
@@ -244,7 +250,7 @@
             <option value="10-12">レベル10〜12（第4巻）</option>
           </select>
         </label>
-        <p class="hint">下の A・B どちらの取り込みにも使います。</p>
+        <p class="hint uew-only">下の A・B どちらの取り込みにも使います。</p>
         <progress id="d-progress" max="1" value="0" hidden></progress>
         <p id="d-status" class="hint" aria-live="polite"></p>
       </fieldset>
@@ -268,10 +274,11 @@
 
       <fieldset id="d-local">
         <legend>B. フォルダから取り込む（Google を使わない）</legend>
-        <p class="hint">この端末で dist フォルダと Sounds フォルダを直接選んで取り込みます。</p>
+        <p class="hint uew-only">この端末で dist フォルダと Sounds フォルダを直接選んで取り込みます。</p>
+        <p class="hint deru-only">この端末で問題データ（questions.json）と Sounds フォルダを直接選んで取り込みます。問題データを直したときは、問題データだけ選べば入れ替わります（音声と記録はそのまま）。</p>
         <div class="pick-slot" data-slot="b-dist"></div>
         <div class="pick-slot" data-slot="b-sounds"></div>
-        <p class="hint ios-only-hint" id="d-l-ios">iPhone・iPad ではフォルダを選べないので、「ファイルを追加」を何回か押して選びます（「ファイル」で各フォルダを開き「選択」→ 全部。dist は data.json と ja の中、Sounds は中の各フォルダ）。</p>
+        <p class="hint ios-only-hint" id="d-l-ios">iPhone・iPad ではフォルダを選べないので、「ファイルを追加」を押し、「ファイル」で各フォルダを開いて「選択」→ 全部を選びます<span class="uew-only">（dist は data.json と ja の中、Sounds は中の各フォルダ）</span>。</p>
         <div class="row"><button type="button" id="d-l-import" class="btn primary" disabled>選んだものから取り込む</button></div>
       </fieldset>
 
@@ -305,7 +312,7 @@
       </fieldset>
       <fieldset>
         <legend>このアプリ</legend>
-        <p class="hint">アプリの版: <b id="s-version"></b><span id="d-version" hidden></span>。日本語はPCで作った音声（dist/ja）を使います。</p>
+        <p class="hint">アプリの版: <b id="s-version"></b><span id="d-version" hidden></span>。<span class="uew-only">日本語はPCで作った音声（dist/ja）を使います。</span></p>
       </fieldset>
     </section>
   </form>

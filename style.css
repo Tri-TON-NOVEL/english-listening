@@ -162,6 +162,25 @@ dialog { max-height: 90vh; overflow: auto; }
 dialog .dlg-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 dialog .dlg-title h2 { margin: 0; }
 /* スマホの幅で詰まらないように */
+/* アプリの選択（究極の英単語 / でる1000問）と、本ごとに出し分ける部品 */
+.book-select { flex: none; max-width: 9.5em; font: inherit; font-size: 14px; font-weight: 600; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: 999px; padding: 5px 8px; }
+[data-book="deru"] .uew-only, [data-book="uew"] .deru-only { display: none !important; }
+[data-book="deru"] .tabs button { display: none; }
+[data-book="deru"] .lv-checks { grid-template-columns: repeat(4, 1fr); }
+/* 4択 */
+.choices { display: grid; gap: 8px; margin: 14px 0 6px; }
+.choice { display: flex; align-items: baseline; gap: 10px; text-align: left; border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 12px; padding: 10px 14px; font-size: 17px; }
+.choice .ab { font-weight: 700; color: var(--accent); }
+.choice .mark { margin-left: auto; font-size: 13px; font-weight: 700; white-space: nowrap; }
+.choice:not(:disabled):hover { border-color: var(--accent); }
+.choice:disabled { cursor: default; }
+.choice.correct { border-color: #2e9d5b; background: color-mix(in srgb, #2e9d5b 14%, var(--surface)); }
+.choice.correct .mark, .choice-verdict.ok { color: #2e9d5b; }
+.choice.incorrect { border-color: #c0392b; background: color-mix(in srgb, #c0392b 12%, var(--surface)); }
+.choice.incorrect .mark, .choice-verdict.ng { color: #c0392b; }
+.choice-verdict { font-weight: 700; font-size: 17px; margin: 8px 0 0; }
+.card .blank { display: inline-block; border-bottom: 2px solid var(--accent); line-height: 1; margin: 0 2px; }
+.book-note { white-space: pre-line; margin: 0; line-height: 1.75; }
 .tabs button { white-space: nowrap; }
 @media (max-width: 420px) {
   .tabs button { padding: 6px 10px; }

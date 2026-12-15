@@ -3,8 +3,10 @@
 // 開発: 端末に無ければ開発用サーバー（tools/serve.ps1）の dist/ と Sounds/ から読む
 "use strict";
 
-export const STORE = "uew-book-v1";                         // 書籍データを置く Cache Storage の名前
-const base = new URL("./_book/", location.href).href;        // 保存用のキー（実在しない URL）
+import { isQuiz, quizData } from "./book.js";
+
+export const STORE = isQuiz ? "deru-book-v1" : "uew-book-v1"; // 書籍データを置く Cache Storage の名前（本ごとに分ける）
+const base = new URL(isQuiz ? "./_deru/" : "./_book/", location.href).href; // 保存用のキー（実在しない URL）
 export const dataKey = base + "data.json";
 export const audioKey = (file, kind) => base + kind + "/" + encodeURIComponent(file);
 
@@ -12,7 +14,7 @@ let data = null;
 const isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // 開発用サーバーのときだけ dist/ Sounds/ を見る
 
 export function setData(d) {
-  data = d;
+  data = d.questions ? quizData(d) : d;
   data.wordByNo = new Map(data.words.map(w => [w.no, w]));
   data.sentenceById = new Map(data.sentences.map(s => [s.id, s]));
   data.categories = [...new Set(data.sentences.map(s => s.category).filter(Boolean))];
@@ -26,7 +28,7 @@ export async function loadData() {
     const r = await (await caches.open(STORE)).match(dataKey);
     if (r) return setData(await r.json());
   } catch {}
-  if (!isDev) return null;
+  if (!isDev || isQuiz) return null;
   try {
     const r = await fetch("../dist/data.json", { cache: "no-store" });
     if (r.ok && /json/.test(r.headers.get("content-type") || "")) { const d = setData(await r.json()); d.dev = true; return d; }
@@ -42,15 +44,15 @@ export async function audioBytes(file, kind = "en") {
     const r = await (await caches.open(STORE)).match(audioKey(file, kind));
     if (r) return r.arrayBuffer();
   } catch {}
-  if (!isDev) throw new Error("音声がこの端末にありません。「データ」から Google Drive のデータを取り込んでください。");
+  if (!isDev || isQuiz) throw new Error("音声がこの端末にありません。設定の「データ」から取り込んでください。");
   let url;
   if (kind === "ja") url = "../dist/ja/" + encodeURIComponent(file);
   else {
     const path = data?.audioPaths?.[file];
-    if (!path) throw new Error("音声がこの端末にありません。「データ」から Google Drive のデータを取り込んでください。");
+    if (!path) throw new Error("音声がこの端末にありません。設定の「データ」から取り込んでください。");
     url = "../Sounds/" + path.split("/").map(encodeURIComponent).join("/");
   }
   const r = await fetch(url);
-  if (!r.ok) throw new Error("音声がこの端末にありません。「データ」から Google Drive のデータを取り込んでください。");
+  if (!r.ok) throw new Error("音声がこの端末にありません。設定の「データ」から取り込んでください。");
   return r.arrayBuffer();
 }

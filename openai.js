@@ -18,13 +18,22 @@ const RULES = `次の形で、見出し【】付きで書いてください。
 【熟語の成り立ち】文中に熟語・決まった言い回し（句動詞を含む）があるときだけ、一番最後に書く。熟語ごとに、元の意味からどうして今の意味になったか、語源や歴史などのちょっとしたトリビアを2〜3文で。由来がはっきりしないものは「諸説ある」「はっきりしない」と書き、作り話はしない。熟語がなければ、この見出しごと書かない。
 表や太字などの装飾は使わず、普通の文章で書いてください。`;
 
+// 4択問題（でる1000問）：問題・選択肢・正解も渡し、選択肢の違いも聞く
+const QUIZ_RULE = "【選択肢】正解の根拠と、ほかの選択肢がなぜ合わないかを、(A)〜(D) ごとに品詞・文法・意味で1〜2文ずつ。";
+const quizText = s => s.quiz ? `
+
+問題：${s.quiz.stem}
+${["A", "B", "C", "D"].map(a => `(${a}) ${s.quiz.choices[a]}`).join("\n")}
+正解：(${s.quiz.answer})` : "";
+const userText = s => `英文：${s.en}${s.ja ? `\n参考の和訳：${s.ja}` : ""}${quizText(s)}`;
+const rulesFor = s => s.quiz ? RULES.replace("【訳】", QUIZ_RULE + "\n【訳】") : RULES;
+
 // ChatGPT（Web）に貼る問い合わせ文
 export function webPrompt(s) {
   return `あなたは英文法の先生です。次の英文の構造を、日本語で詳しく、しかし簡潔に解説してください。
-${RULES}
+${rulesFor(s)}
 
-英文：${s.en}
-参考の和訳：${s.ja}`;
+${userText(s)}`;
 }
 
 async function call(path, body) {
@@ -51,11 +60,11 @@ export async function explainSentence(s) {
   const model = (localStorage.getItem(OPENAI_MODEL) || "").trim() || DEFAULT_MODEL;
   const system = `あなたは日本の英文法の先生です。与えられた英文の構造を、日本語で詳しく、しかし簡潔に解説します。
 次の JSON だけを返してください：{"display": "画面に出す解説", "speech": "読み上げ用の解説"}
-display は、${RULES}
+display は、${rulesFor(s)}
 speech は、同じ内容（熟語の成り立ちがあればそれも）を耳で聞いて分かる話し言葉の日本語にする。記号（[ ] S V O C M など）や箇条書きの記号は使わず、「主語は I、動詞は have です」のように言う。英語の部分は英語のまま書く。800 字以内。`;
   const r = await call("chat/completions", {
     model,
-    messages: [{ role: "system", content: system }, { role: "user", content: `英文：${s.en}\n参考の和訳：${s.ja}` }],
+    messages: [{ role: "system", content: system }, { role: "user", content: userText(s) }],
     response_format: { type: "json_object" }
   });
   const j = await r.json();

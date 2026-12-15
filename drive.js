@@ -6,13 +6,19 @@
 "use strict";
 
 import { STORE, dataKey, audioKey } from "./data.js";
+import { BOOK, isQuiz, lvOf, lvName, readQuestions, quizAudio } from "./book.js";
 
 const SCOPE = "https://www.googleapis.com/auth/drive.appdata";
 const API = "https://www.googleapis.com/drive/v3/files";
 const UPLOAD = "https://www.googleapis.com/upload/drive/v3/files";
-const PREFIX = "uew-";
+// 本ごとに、Drive のファイル名の頭と、この端末での記録の置き場所を分ける
+// （保存のときの片付けは PREFIX で始まるファイルだけが対象。学習の記録のファイル名は PREFIX で始めない）
+const PREFIX = isQuiz ? "d1k-" : "uew-";
 const MANIFEST = PREFIX + "manifest.json";   // 小さな目印ファイル（本体の manifest の場所だけを書く）
-const STATE_KEY = "uew-book-state";
+const STATE_KEY = BOOK + "-book-state";
+const DATA_NAME = isQuiz ? "問題データ" : "単語データ";
+const packName = p => isQuiz ? lvName(p.level) : `${lvName(p.level)} ${p.kind === "en" ? "英語" : "日本語"}`;
+const summaryOf = d => isQuiz ? `問題 ${d.questions.length}` : `単語 ${d.words.length}・例文 ${d.sentences.length}`;
 const MODE_KEY = "uew-send-mode";            // 前回通った送り方 { size, via }
 export const CLIENT_KEY = "uew-drive-client";
 const SIZES = [4096, 2048, 1024, 512, 256].map(k => k * 1024);
@@ -59,7 +65,7 @@ async function listFiles(token) {
       fields: "nextPageToken,files(id,name,size,createdTime,appProperties)", pageSize: "1000", orderBy: "createdTime desc" });
     if (pageToken) p.set("pageToken", pageToken);
     const j = await (await api(API + "?" + p, token)).json();
-    files.push(...j.files); pageToken = j.nextPageToken || "";
+    files.push(...j.files.filter(f => f.name.startsWith(PREFIX))); pageToken = j.nextPageToken || "";
   } while (pageToken);
   return files;
 }
@@ -205,21 +211,7 @@ async function latestManifest(token) {
 // ================= PC → Drive =================
 // distFiles: dist フォルダの File 一覧、soundFiles: Sounds フォルダの File 一覧
 export async function uploadFromPc(token, distFiles, soundFiles, progress) {
-  const dataFile = distFiles.find(f => f.name === "data.json" && !/\/ja\//.test(f.webkitRelativePath || ""));
-  if (!dataFile) throw new Error("dist フォルダに data.json がありません。");
-  const data = JSON.parse(await dataFile.text());
-  delete data.audioPaths; // PC の中の場所は不要
-  const en = new Map(soundFiles.filter(f => /\.mp3$/i.test(f.name)).map(f => [f.name, f]));
-  const ja = new Map(distFiles.filter(f => /\.m4a$/i.test(f.name)).map(f => [f.name, f]));
-
-  // ファイル → レベル（最初に出てきた単語・例文のレベル）
-  const level = { en: new Map(), ja: new Map() };
-  const note = (kind, a, lv) => { if (a?.file && !level[kind].has(a.file)) level[kind].set(a.file, lv); };
-  for (const w of data.words) { note("en", w.audio, w.level); note("ja", w.jaAudio, w.level); note("ja", w.jaAudioAll, w.level); }
-  for (const s of data.sentences) { const lv = Math.ceil(s.from / 1000); note("en", s.audio, lv); note("ja", s.jaAudio, lv); }
-  const missing = [];
-  for (const [kind, map] of [["en", en], ["ja", ja]]) for (const f of level[kind].keys()) if (!map.has(f)) missing.push(f);
-  if (missing.length) throw new Error(`選んだフォルダに無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。dist と Sounds のフォルダを選んでください。`);
+  const { data, en, ja, level } = await readBook([...distFiles, ...soundFiles]);
 
   // 送り方の候補（大きい順。同じ大きさなら xhr → fetch）。拒まれたら待たずに次の候補へ下げる
   const MODES = SIZES.flatMap(size => [{ size, via: "xhr" }, { size, via: "fetch" }]);
@@ -329,7 +321,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
 
   // グループの [from, to) を送る。返り値: [[id, size], ...]（並び順どおり）
   async function sendRange(g, from, to) {
-    const what = `レベル${g.level} ${g.kind === "en" ? "英語" : "日本語"}`;
+    const what = packName(g);
     const out = [];
     for (let off = from; off < to;) {
       const rem = to - off;
@@ -375,7 +367,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   if (stopAll) { const e = stopAll; if (!/送信中|フォルダ/.test(e.message)) e.message += `（${kb(mode.size)} ずつ送信中。もう一度押すと続きから進みます）`; throw e; }
   for (const g of groups) g.pieces = g.parts.flat();
 
-  progress("単語データをアップロード中…", 1);
+  progress(`${DATA_NAME}をアップロード中…`, 1);
   const rawData = new Blob([JSON.stringify(data)], { type: "application/json" });
   const zipped = await gzip(rawData);
   const dataBlob = zipped || rawData;
@@ -386,7 +378,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
     pieces: g.pieces, sig: await hash(g.pieces.map(p => p[0]).join(",")) });
   const manifest = {
     version: 2, built: data.built, uploaded: new Date().toISOString(),
-    words: data.words.length, sentences: data.sentences.length,
+    ...(isQuiz ? { questions: data.questions.length } : { words: data.words.length, sentences: data.sentences.length }),
     data: { pieces: dataPieces, size: dataBlob.size, gzip: !!zipped },
     packs
   };
@@ -401,7 +393,7 @@ export async function uploadFromPc(token, distFiles, soundFiles, progress) {
   const keep = new Set([pointerId, ...mPieces.map(p => p[0]), ...dataPieces.map(p => p[0]), ...groups.flatMap(g => g.pieces.map(p => p[0]))]);
   for (const f of await listFiles(token)) if (!keep.has(f.id)) await remove(token, f.id);
   const totalSize = groups.reduce((a, g) => a + g.size, 0) + dataBlob.size;
-  return `Google Drive に保存しました（単語 ${manifest.words}・例文 ${manifest.sentences}・音声 計 ${mb(totalSize)}、${kb(mode.size)} ずつ。今回送ったのは ${mb(sent)}）。`;
+  return `Google Drive に保存しました（${summaryOf(data)}・音声 計 ${mb(totalSize)}、${kb(mode.size)} ずつ。今回送ったのは ${mb(sent)}）。`;
 }
 
 // ================= Drive → 端末 =================
@@ -423,7 +415,7 @@ export async function downloadToDevice(token, progress, levels = null) {
   const packsDone = Object.fromEntries(Object.entries(prev?.packs || {}).filter(([name, p]) => sigs.get(name) === p.sig));
   const state = { built: m.built, uploaded: m.uploaded, packs: packsDone };
 
-  progress("単語データをダウンロード中…", 0);
+  progress(`${DATA_NAME}をダウンロード中…`, 0);
   const dpieces = m.data.pieces || [[m.data.id, m.data.size]];
   let dblob = new Blob([await getPieces(token, dpieces)]);
   if (m.data.gzip) dblob = await gunzip(dblob);
@@ -436,7 +428,7 @@ export async function downloadToDevice(token, progress, levels = null) {
   let got = 0, n = 0;
   for (const p of todo) {
     n++;
-    const label = `音声をダウンロード中 ${n}/${todo.length}（レベル${p.level} ${p.kind === "en" ? "英語" : "日本語"}）`;
+    const label = `音声をダウンロード中 ${n}/${todo.length}（${packName(p)}）`;
     const buf = await getPieces(token, p.pieces, (off, msg) => progress(msg ? `${msg}（${label}）` : `${label}  ${mb(got + off)} / ${mb(total)}`, (got + off) / total));
     const type = p.kind === "en" ? "audio/mpeg" : "audio/mp4";
     for (const [name, o, size] of p.files) {
@@ -500,7 +492,8 @@ export async function diagnose(clientId, log, files = []) {
 // ================= 学習の記録の同期 =================
 // Drive のアプリ専用領域の記録ファイル（gzip の JSON）を読み、この端末の記録とまとめて書き戻す。
 // 名前に "uew-" を含めない（書籍データの保存のときの片付けで消されないように）
-const PROGRESS_FILE = "progress-v1.json.gz";
+const RECORD = isQuiz ? "deru-" : "";
+const PROGRESS_FILE = RECORD + "progress-v1.json.gz";
 export const hasToken = clientId => !!(granted?.clientId === clientId && Date.now() < granted.expires);
 
 export const syncProgress = (token, local, merge) => syncFile(token, PROGRESS_FILE, local, merge);
@@ -509,7 +502,7 @@ export async function syncExplain(token, local, merge) {
   let all = {};
   for (let lv = 1; lv <= 12; lv++) {
     const part = Object.fromEntries(Object.entries(local).filter(([, x]) => x.lv === lv));
-    all = { ...all, ...await syncFile(token, `explain-L${String(lv).padStart(2, "0")}.json.gz`, part, merge) };
+    all = { ...all, ...await syncFile(token, `${RECORD}explain-L${String(lv).padStart(2, "0")}.json.gz`, part, merge) };
   }
   return all;
 }
@@ -539,29 +532,42 @@ async function syncFile(token, FILE, local, merge) {
 // files: 選んだファイルを全部まとめたもの（dist の data.json と ja の .m4a、Sounds の .mp3）。
 // 置き方は Google Drive から取り込んだときと同じ（Cache Storage）。levels: 取り込むレベル（省略で全部）
 export function classifyFiles(files) {
-  const data = files.find(f => f.name === "data.json" && !/(^|\/)ja\//.test(f.webkitRelativePath || ""));
+  const data = isQuiz ? files.find(f => /^questions.*\.json$/i.test(f.name)) || files.find(f => /question.*\.json$/i.test(f.name))
+    : files.find(f => f.name === "data.json" && !/(^|\/)ja\//.test(f.webkitRelativePath || ""));
   const en = new Map(), ja = new Map();
   for (const f of files) { if (/\.mp3$/i.test(f.name)) en.set(f.name, f); else if (/\.m4a$/i.test(f.name)) ja.set(f.name, f); }
   return { data, en, ja };
 }
-export async function importFromFiles(files, progress, levels = null) {
+// 選んだファイル → データと音声（Drive への保存・フォルダからの取り込みで共通）。足りない音声があれば止める
+async function readBook(files, levels = null) {
   const { data: dataFile, en, ja } = classifyFiles(files);
-  if (!dataFile) throw new Error("data.json がありません。dist フォルダ（またはその中の data.json）を選んでください。");
-  const data = JSON.parse(await dataFile.text());
-  delete data.audioPaths;
+  if (!dataFile) throw new Error(isQuiz ? "questions.json がありません。問題データを選んでください。" : "data.json がありません。dist フォルダ（またはその中の data.json）を選んでください。");
   // ファイル → レベル（最初に出てきた単語・例文のレベル）
   const level = { en: new Map(), ja: new Map() };
+  if (isQuiz) {
+    const data = readQuestions(JSON.parse(await dataFile.text()), new Date(dataFile.lastModified).toISOString());
+    for (const n of [...en.keys()]) { const m = /^Deru1000_(\d{4})\.mp3$/i.exec(n); if (m) level.en.set(n, lvOf(+m[1])); else en.delete(n); } // 本の音声以外は入れない
+    const missing = en.size ? data.questions.map(q => quizAudio(q.bookNo)).filter(n => !en.has(n)) : []; // 音声なし＝問題データだけの入れ替え
+    if (missing.length) throw new Error(`選んだ中に無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。Sounds フォルダを選び直してください。`);
+    return { data, en, ja, level };
+  }
+  const data = JSON.parse(await dataFile.text());
+  delete data.audioPaths; // PC の中の場所は不要
   const note = (kind, a, lv) => { if (a?.file && !level[kind].has(a.file)) level[kind].set(a.file, lv); };
   for (const w of data.words) { note("en", w.audio, w.level); note("ja", w.jaAudio, w.level); note("ja", w.jaAudioAll, w.level); }
-  for (const s of data.sentences) { const lv = Math.ceil(s.from / 1000); note("en", s.audio, lv); note("ja", s.jaAudio, lv); }
-  const want = lv => !levels || levels.includes(lv);
-  const missing = [];
+  for (const s of data.sentences) { const lv = lvOf(s.from); note("en", s.audio, lv); note("ja", s.jaAudio, lv); }
+  const missing = [], want = lv => !levels || levels.includes(lv);
   for (const [kind, map] of [["en", en], ["ja", ja]]) for (const [f, lv] of level[kind]) if (want(lv) && !map.has(f)) missing.push(f);
   if (missing.length) throw new Error(`選んだ中に無い音声が ${missing.length} 件あります（例: ${missing.slice(0, 3).join(", ")}）。dist の ja と Sounds の音声も選んでください。`);
+  return { data, en, ja, level };
+}
+export async function importFromFiles(files, progress, levels = null) {
+  const { data, en, ja, level } = await readBook(files, levels);
+  const want = lv => !levels || levels.includes(lv);
 
   if (navigator.storage?.persist) { try { await navigator.storage.persist(); } catch {} }
   const cache = await caches.open(STORE);
-  progress("単語データを取り込んでいます…", 0);
+  progress(`${DATA_NAME}を取り込んでいます…`, 0);
   await cache.put(dataKey, new Response(new Blob([JSON.stringify(data)], { type: "application/json" }), { headers: { "Content-Type": "application/json" } }));
   const prev = deviceState();
   const state = { built: data.built, uploaded: "フォルダから " + new Date().toLocaleString("ja-JP"), packs: { ...(prev?.packs || {}) } };
@@ -577,7 +583,7 @@ export async function importFromFiles(files, progress, levels = null) {
   let got = 0;
   for (const [k, g] of groups.entries()) {
     const src = g.kind === "en" ? en : ja, type = g.kind === "en" ? "audio/mpeg" : "audio/mp4";
-    const label = `音声を取り込んでいます ${k + 1}/${groups.length}（レベル${g.lv} ${g.kind === "en" ? "英語" : "日本語"}）`;
+    const label = `音声を取り込んでいます ${k + 1}/${groups.length}（${packName({ level: g.lv, kind: g.kind })}）`;
     for (const n of g.names) {
       const f = src.get(n);
       try { await cache.put(audioKey(n, g.kind), new Response(f, { headers: { "Content-Type": type } })); }
@@ -589,11 +595,11 @@ export async function importFromFiles(files, progress, levels = null) {
     localStorage.setItem(STATE_KEY, JSON.stringify(state));
   }
   const have = Object.values(state.packs).reduce((a, p) => a + p.size, 0);
-  return `取り込みました（単語 ${data.words.length}・例文 ${data.sentences.length}・音声 ${mb(got)}。この端末の音声は計 ${mb(have)}）。`;
+  return `取り込みました（${summaryOf(data)}・音声 ${mb(got)}。この端末の音声は計 ${mb(have)}）。`;
 }
 
 // ---- Google Drive にデータ（PC から保存したもの）があるか。覚えておき、②の「取り込む」を押せるかに使う ----
-const REMOTE_KEY = "uew-drive-data";
+const REMOTE_KEY = BOOK + "-drive-data";
 export const remoteInfo = () => { try { return JSON.parse(localStorage.getItem(REMOTE_KEY)); } catch { return null; } };
 export const setRemote = has => localStorage.setItem(REMOTE_KEY, JSON.stringify({ has, checked: new Date().toLocaleString("ja-JP") }));
 export async function checkRemote(token) {

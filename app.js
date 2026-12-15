@@ -1,6 +1,7 @@
 // 画面の組み立てと操作
 "use strict";
 
+import { BOOK, BOOK_KEY, BOOK_NAME, isQuiz, UNIT, LEVELS, LAST_NO, lvOf, lvName, lvShort, LV_WORD, AB } from "./book.js";
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
 import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles, remoteInfo, setRemote, checkRemote } from "./drive.js";
@@ -22,9 +23,20 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v83"; // sw.js の CACHE の番号と合わせる
-const SKEY = "uew-settings-v1", UKEY = "uew-ui-v1";
-const ALL_LV = () => [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+export const APP_VERSION = "v84"; // sw.js の CACHE の番号と合わせる
+const SKEY = BOOK + "-settings-v1", UKEY = BOOK + "-ui-v1"; // 設定と範囲は本ごと
+if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開いたとき：速さ・音楽などは究極の英単語の設定を引き継ぐ
+  const s = JSON.parse(localStorage.getItem("uew-settings-v1") || "{}");
+  localStorage.setItem(SKEY, JSON.stringify({ ...s, testDir: "choice", readMode: "en", bold: true, loop: false, loopLevel: false }));
+}
+const ALL_LV = () => Array.from({ length: LEVELS }, (_, i) => i + 1);
+// アプリの選択（究極の英単語 / でる1000問）。選んだ本で画面を開き直す
+$("book").value = BOOK;
+$("book").onchange = e => { localStorage.setItem(BOOK_KEY, e.target.value); location.reload(); };
+document.title = BOOK_NAME + (isQuiz ? "" : " リスニング");
+$("r-lv-word").textContent = LV_WORD;
+for (const id of ["r-from", "r-to"]) $(id).max = LAST_NO;
+if (isQuiz) for (const [id, text, title] of [["lv-prev", "◀︎100", "前の100問へ"], ["lv-top", "⤒先頭", "この100問の先頭へ"], ["lv-next", "100▶︎", "次の100問へ"]]) { $(id).textContent = text; $(id).title = title; $(id).setAttribute("aria-label", title); }
 // テストは「▶ スタート」を押してから音を出す（押すまでは、問題を移っても鳴らさない。「■ 停止」で元に戻る）
 let started = false;
 let lastJudge = null; // 直前の ○ ×（「↩ 取り消し」用）
@@ -59,15 +71,15 @@ function shuffle(arr, seed) {
 }
 // この端末に音声があるレベル（開発用サーバーで動かしているときは全部）
 function availableLevels() {
-  if (data?.dev) return null;
+  if (data?.dev || (isQuiz && data)) return null; // でる1000問は、音声が無くても問題は解ける
   const st = deviceState();
   if (!st?.packs) return new Set();
   return new Set(Object.values(st.packs).filter(p => p.kind === "en").map(p => p.level));
 }
 let levelsOnDevice = null;
 function inRange(no, f) {
-  if (levelsOnDevice && !levelsOnDevice.has(Math.ceil(no / 1000))) return false;
-  if (!f.levels.includes(Math.ceil(no / 1000))) return false;
+  if (levelsOnDevice && !levelsOnDevice.has(lvOf(no))) return false;
+  if (!f.levels.includes(lvOf(no))) return false;
   if (f.from && no < +f.from) return false;
   if (f.to && no > +f.to) return false;
   return true;
@@ -85,6 +97,7 @@ function buildItems() {
   }
   inScope = items; // 「覚えた」で絞る前（覚えた数の表示用）
   if (f.known) items = items.filter(it => matchKnown(keyOf(it), f.known));
+  if (isQuiz && f.knock && !f.shuffle) items.sort((a, b) => a.s.quiz.knockNo - b.s.quiz.knockNo);
   return f.shuffle ? shuffle(items, f.seed) : items;
 }
 let inScope = [];
@@ -104,11 +117,13 @@ const testing = () => ui.study === "test";
 const askEn = () => settings.testDir !== "ja-en"; // 英語を見て意味を答える（シャドーイングも英語が問題）
 const shadowing = () => settings.testDir === "shadow"; // 英語を聞いて、まねして言う
 const dictating = () => settings.testDir === "dict"; // 英語を聞いて、キーボードで書き取る
+const choosing = () => testing() && settings.testDir === "choice"; // 4択（でる1000問）
 
 // ---- 表示 ----
 function boldWords(s) {
   let html = esc(s.en);
   if (!settings.bold) return html;
+  if (s.quiz) return `${esc(s.quiz.parts[0])}<b>${esc(s.quiz.choices[s.quiz.answer])}</b>${esc(s.en.slice(s.quiz.parts[0].length + s.quiz.choices[s.quiz.answer].length))}`; // 空所に入る正解を太字に
   const marks = [];
   for (const no of s.words) {
     const w = data.wordByNo.get(no); if (!w) continue;
@@ -121,13 +136,17 @@ function boldWords(s) {
   return html.replace(/\u0001(\d+)\u0002/g, (_, k) => { const [no, m, word] = marks[+k]; return `<b data-play-word="${no}" title="押すと「${esc(word)}」を再生">${m}</b>`; });
 }
 const posTag = p => p ? `<span class="pos">${esc(p)}</span>` : "";
+// カードの上の番号（例文：PS番号・レベル・カテゴリ／でる1000問：本冊と別冊の番号）
+const metaOf = s => s.quiz ? `<span>本冊 ${s.id}</span><span>別冊 ${String(s.quiz.knockNo).padStart(4, "0")}</span>` : `<span>${esc(s.id)}</span><span>Lv.${lvOf(s.from)}</span><span>${esc(s.category)}</span>`;
+// 4択の選択肢。pick: 選んだ記号（"" = わからない）。答えたあとは正解と間違いに色を付ける
+const choiceList = (q, open, pick) => `<div class="choices" role="group" aria-label="選択肢">${AB.map(a => `<button type="button" class="choice${open && a === q.answer ? " correct" : open && a === pick ? " incorrect" : ""}" data-choice="${a}" lang="en" ${open ? "disabled" : ""}><span class="ab">${a}</span><span>${esc(q.choices[a])}</span>${open && a === q.answer ? `<span class="mark">○ 正解</span>` : open && a === pick ? `<span class="mark">×</span>` : ""}</button>`).join("")}</div>`;
 const jaClass = () => settings.jaDisplay !== "tap" ? "ja" : revealed ? "ja open" : "ja hidden"; // タップで表示：押すたびに開く ⇔ 閉じる
 
 function renderSentence(s) {
-  const showJa = settings.jaDisplay !== "hide";
+  const showJa = settings.jaDisplay !== "hide" && !!s.ja;
   return `
     <div class="${step === "en" ? "playing-en" : ""}">
-      <div class="meta"><span>${esc(s.id)}</span><span>Lv.${Math.ceil(s.from / 1000)}</span><span>${esc(s.category)}</span></div>
+      <div class="meta">${metaOf(s)}</div>
       <p class="en">${boldWords(s)}</p>
       ${showJa ? `<p class="${jaClass()}" id="ja"><span>${esc(s.ja)}</span></p>` : ""}
     </div>
@@ -140,8 +159,13 @@ function sentenceDetail(s) {
   const showJa = settings.jaDisplay !== "hide", always = settings.jaDisplay === "always" && !testing();
   const phrases = (s.phrases || []).map(p => `<div><span class="p-en">${esc(p.en)}</span> <span class="p-ja">${esc(p.ja)}</span></div>`).join("");
   return `
-    ${exOpen && !always ? `<div class="ex-head"><span>📖 文の構造の解説</span><button type="button" class="btn" data-ex-hide>閉じる</button></div>` : ""}
-    ${exOpen || (showJa && always) ? `
+    ${exOpen && !always ? `<div class="ex-head"><span>📖 ${EX_NAME}</span><button type="button" class="btn" data-ex-hide>閉じる</button></div>` : ""}
+    ${s.quiz ? (exOpen || (showJa && always) ? `
+    <div class="sub">
+      ${choosing() ? "" : choiceList(s.quiz, true, null)}
+      ${s.ja && testing() ? `<h3>和訳</h3><p class="p-ja book-note">${esc(s.ja)}</p>` : ""}
+      <h3>本の解説</h3><p class="book-note">${s.quiz.explanation ? esc(s.quiz.explanation) : `<span class="hint">この問題の解説はデータに入っていません（下の「ChatGPT に聞く」で作れます）。</span>`}</p>
+    </div>` : "") : exOpen || (showJa && always) ? `
     <div class="sub">
       <h3>この例文の単語</h3>
       <ul class="words-in">${words.map(w => `
@@ -178,7 +202,7 @@ function renderWord(w) {
       </div>` : ""}`;
 }
 
-const MODE_NAME = { "en-ja": "英→意味", "ja-en": "日→英", shadow: "シャドーイング", dict: "書き取り" };
+const MODE_NAME = { choice: "4択", "en-ja": "英→意味", "ja-en": "日→英", shadow: "シャドーイング", dict: "書き取り" };
 // 日時の短い表示（今年なら年を省く）
 const when = ms => { const d = new Date(ms), now = new Date(); return (d.getFullYear() === now.getFullYear() ? "" : d.getFullYear() + "/") + `${d.getMonth() + 1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`; };
 const lastTest = r => r?.t ? `${when(r.t)}${r.tm ? " " + (MODE_NAME[r.tm] || r.tm) : ""} ${r.r ? "○" : "×"}` : "";
@@ -194,10 +218,34 @@ function checkButton(item) {
 function hintOf(en) {
   return en.split(/\s+/).map(w => w.replace(/[A-Za-z]/g, (c, i) => i === 0 || !/[A-Za-z]/.test(w[i - 1] || "") ? c : "_")).join(" ");
 }
+// 4択の問題カード：選んだらその場で判定・記録し、和訳と解説を出す
+function renderChoice({ s }) {
+  const q = s.quiz, open = tstate.open, ok = tstate.pick === q.answer;
+  return `
+    <div class="meta">${metaOf(s)}</div>
+    <p class="en">${open ? boldWords(s) : q.parts.map(esc).join(`<span class="blank">　　　</span>`)}</p>
+    ${choiceList(q, open, tstate.pick)}
+    ${open ? `<p class="choice-verdict ${ok ? "ok" : "ng"}" role="status">${ok ? "○ 正解" : `× 不正解　正解は (${q.answer}) ${esc(q.choices[q.answer])}`}</p>${sentenceDetail(s)}`
+    : `<div class="reveal-row"><button type="button" class="btn" data-choice="">わからない（× にして答えを見る）</button></div>`}`;
+}
+function pickChoice(a) {
+  const it = player.current; if (!it?.s?.quiz || tstate.open) return;
+  const q = it.s.quiz, ok = a === q.answer, k = keyOf(it);
+  cancelAuto();
+  lastJudge = { k, prev: snapshot(k), index: player.index, ok };
+  Object.assign(tstate, { open: true, pick: a }); exOpen = true;
+  record(k, ok, "choice", [], { score: ok ? 1 : 0, heard: a ? `(${a}) ${q.choices[a]}` : "わからない" });
+  if (settings.testAutoCheck) setKnown(k, ok);
+  session[ok ? "c" : "x"]++;
+  renderSummary(); renderCard();
+  $("status").textContent = player.index < player.items.length - 1 ? "" : `最後の問題でした（今回 ○${session.c} ×${session.x}）`;
+  if (settings.testSpeak) playTest(it, "en"); // 答えたあとに、正解の入った英文を流す
+}
 function renderTest(item) {
+  if (choosing()) return renderChoice(item);
   const isS = item.kind === "sentence";
   const en = isS ? item.s.en : item.w.word;
-  const meta = isS ? `<span>${esc(item.s.id)}</span><span>Lv.${Math.ceil(item.s.from / 1000)}</span><span>${esc(item.s.category)}</span>`
+  const meta = isS ? metaOf(item.s)
     : `<span>${String(item.w.no).padStart(5, "0")}</span><span>Lv.${item.w.level}</span>`;
   const enHtml = isS ? `<p class="en">${esc(en)}</p>` : `<p class="word">${esc(en)}</p><div class="ipa">${item.w.ipa ? "[" + esc(item.w.ipa) + "]" : ""}</div>`;
   const jaHtml = isS ? `<p class="ja prompt">${esc(item.s.ja)}</p>`
@@ -241,6 +289,7 @@ function renderTestControls() {
   const r = tstate.result;
   $("t-right").classList.toggle("suggest", !!r?.ok);
   $("t-wrong").classList.toggle("suggest", !!r && !r.ok);
+  $("judge-row").hidden = choosing(); // 4択は自動で判定するので ○ × は出さない
   $("t-mic").hidden = (askEn() && !shadowing()) || !getSR() || (autoShadow() && !tstate.listening);
   $("t-hint").hidden = askEn();
   $("t-mic").setAttribute("aria-pressed", String(tstate.listening));
@@ -248,7 +297,10 @@ function renderTestControls() {
   { const run = started && !paused; $("t-replay").innerHTML = run ? ICON.pause : ICON.play; $("t-replay").setAttribute("aria-label", !started ? "スタート" : run ? "一時停止" : "再開"); $("t-replay").title = $("t-replay").getAttribute("aria-label"); }
   $("t-right").disabled = $("t-wrong").disabled = !tstate.open; // 答え（または判定）を見る前は押せない（押し間違いで記録しないように）
   $("t-undo").hidden = !lastJudge;
+  $("t-replay").disabled = choosing() && !tstate.open; // 4択の英文は正解を含むので、答えるまでは流せない
+  if (choosing()) { const on = !player.once.paused && !player.once.ended; $("t-replay").innerHTML = on ? ICON.pause : ICON.play; $("t-replay").title = on ? "一時停止" : tstate.open ? "英文を聞く" : "答えると英文を聞けます"; $("t-replay").setAttribute("aria-label", $("t-replay").title); }
 }
+for (const ev of ["play", "pause", "ended"]) player.once.addEventListener(ev, () => { if (choosing()) renderTestControls(); });
 
 function renderKnownBtn() {
   const it = player.current, on = !!it && isKnown(keyOf(it));
@@ -258,7 +310,7 @@ function renderCard() {
   const item = player.current;
   const card = $("card");
   if (!data || (levelsOnDevice && !levelsOnDevice.size)) {
-    card.innerHTML = `<div class="empty"><p>この端末にはまだ単語データがありません。</p>
+    card.innerHTML = `<div class="empty"><p>この端末にはまだ「${BOOK_NAME}」のデータがありません。</p>
       <button class="primary" data-open-data>データを取り込む</button></div>`;
     renderPosition(); return;
   }
@@ -285,14 +337,14 @@ function preparePos() {
   posAll = items.map(it => at.get(it.kind === "sentence" ? it.s : it.w) ?? 0); // 範囲の i 番目 → 全体の番号
   posSorted = posAll.map((g, i) => [g, i]).sort((p, q) => p[0] - q[0]);
   const N = all.length, x = g => `calc(9px + (100% - 18px) * ${N > 1 ? g / (N - 1) : 0})`;
-  const lv = it => it.from ? Math.ceil(it.from / 1000) : it.level; // 例文は番号から、単語はそのまま
+  const lv = it => it.from ? lvOf(it.from) : it.level; // 例文は番号から、単語はそのまま
   const ticks = [];
   const starts = []; // [そのレベルの最初の番号, レベル]
   for (let i = 0; i < N; i++) if (!i || lv(all[i]) !== lv(all[i - 1])) starts.push([i, lv(all[i])]);
   for (const [i] of starts) ticks.push(`<i class="tick" style="left:${i ? x(i - 0.5) : "9px"}"></i>`); // 各レベルの始まりに縦棒（その下に番号）。Lv1 は左端
   lvStarts = starts.map(([i]) => i);
   // 各レベルの縦棒の下に番号（Lv1 は左端）。押すとそのレベルの最初へ
-  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${i ? x(i - 0.5) : "9px"}" title="Lv${l} の最初へ">${l}</button>`; }).join("");
+  $("lv-labels").innerHTML = starts.map(([i, l], k) => { const e = k + 1 < starts.length ? starts[k + 1][0] : N; const inR = posSorted.some(([p]) => p >= i && p < e); return `<button type="button" data-lv-start="${i}" class="${inR ? "" : "out"}" style="left:${i ? x(i - 0.5) : "9px"}" data-lv="${l}" title="${lvName(l)} の最初へ">${lvShort(l)}</button>`; }).join("");
   requestAnimationFrame(spreadLvLabels);
   // 範囲に入っている所を、続いている塊ごとに濃く塗る
   const segs = []; let s = null, prev = -2;
@@ -311,6 +363,7 @@ function nearestInRange(g) {
   return p && g - p[0] <= c[0] - g ? p[1] : c[1];
 }
 function renderPosition() {
+  if (!data) return; // まだ取り込んでいない端末
   const n = player.items.length;
   preparePos();
   $("pos-slider").value = posAll[player.index] ?? 0;
@@ -321,12 +374,12 @@ function renderSummary() {
   const f = ui[ui.mode];
   const parts = [];
   parts.push(fmtLevels(f.levels));
-  if (f.from || f.to) parts.push(`${f.from || 1}〜${f.to || 12000}`);
+  if (f.from || f.to) parts.push(`${f.from || 1}〜${f.to || LAST_NO}`);
   if (ui.mode === "sentence" && f.category) parts.push(f.category);
   if (ui.mode === "word" && f.toeic) parts.push("TOEIC頻出");
   if (ui.mode === "word" && f.ps) parts.push("例文の単語");
   if (f.known) parts.push({ unknown: "未チェック", known: "覚えた", wrong: "前回×", untested: "未テスト", err: "誤り記録", weak: "苦手" }[f.known]);
-  if (f.shuffle) parts.push("シャッフル");
+  if (f.shuffle) parts.push("シャッフル"); else if (f.knock) parts.push("別冊の順");
   const known = inScope.filter(it => isKnown(keyOf(it))).length;
   const tally = testing() && session.c + session.x ? ` ・ 今回 ○${session.c} ×${session.x}` : "";
   $("range-summary").textContent = parts.join(" ・ ") + ` （${player.items.length}件・覚えた ${known}/${inScope.length}）` + tally;
@@ -351,7 +404,7 @@ function updateMediaSession(item) {
   if (!("mediaSession" in navigator)) return;
   const title = item.kind === "sentence" ? item.s.en : item.w.word;
   const artist = item.kind === "sentence" ? item.s.id : "Lv." + item.w.level + " " + String(item.w.no).padStart(5, "0");
-  navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: "究極の英単語" });
+  navigator.mediaSession.metadata = new MediaMetadata({ title, artist, album: BOOK_NAME });
 }
 if ("mediaSession" in navigator) {
   navigator.mediaSession.setActionHandler("play", () => player.play());
@@ -367,7 +420,7 @@ player.addEventListener("card", () => {
   tstate = { open: false, hint: false, listening: false, result: null, interim: "", typed: "" };
   ui[ui.mode][idxField()] = player.index; saveUi();
   renderCard();
-  if (testing() && started && (settings.testSpeak || autoShadow()) && !holdOr(speakPrompt)) speakPrompt();
+  if (testing() && !choosing() && started && (settings.testSpeak || autoShadow()) && !holdOr(speakPrompt)) speakPrompt();
   if (testing() && dictating()) $("dict-input")?.focus();
 });
 
@@ -380,7 +433,9 @@ let autoToken = 0, autoTimer = null;
 let paused = false, resumeFn = null;
 const holdOr = fn => { if (paused) { resumeFn = fn; renderTestControls(); return true; } return false; };
 const cancelAuto = () => { autoToken++; clearTimeout(autoTimer); autoTimer = null; stopVoiceAudio(); };
+let onceItem = null; // テストで最後に音声を流した項目（4択の ▶ で、前の問題の続きを流さないように）
 const playTest = (it, lang) => {
+  onceItem = it;
   const p = player.playOnce(it, lang);
   // 聞いた回数は、英語が最後まで流れたときだけ数える（押し間違えてすぐ止めたものは数えない）
   if (lang === "en") p.then(() => { const a = player.once, src = a.src; a.addEventListener("ended", () => { if (a.src === src) addPlay(keyOf(it)); }, { once: true }); });
@@ -397,7 +452,7 @@ const playTest = (it, lang) => {
 let promptAt = 0; // 問題を流し始めた時刻（⏮ の判断に使う）
 const speakPrompt = () => { const it = player.current; if (it) { promptAt = Date.now(); playTest(it, askEn() ? "en" : "ja"); } };
 function reveal() {
-  if (tstate.open) return;
+  if (tstate.open || choosing()) return;
   const it = player.current;
   // ディクテーション：入力した英語を正解と比べる
   if (dictating() && it) {
@@ -581,7 +636,7 @@ function togglePause() {
   renderTestControls(); renderKnownBtn();
 }
 // ▶ ボタン：学習と同じく、押すたびに 再生 ⇔ 一時停止（止まっていればスタート）
-$("t-replay").onclick = () => { if (!started) replayTest(); else togglePause(); };
+$("t-replay").onclick = () => { if (choosing()) { const a = player.once; if (!a.paused && !a.ended) a.pause(); else if (onceItem === player.current && a.currentTime > 0 && !a.ended) a.play().catch(() => {}); else playTest(player.current, "en"); return; } if (!started) replayTest(); else togglePause(); };
 // 止める：流れている音・録音・自動で次へ進む流れを、すべて止める（学習・テストの切り替えなどで使う）
 function stopTest() {
   paused = false; resumeFn = null; started = false;
@@ -629,17 +684,18 @@ $("play").onclick = () => player.toggle();
 // 再生モードのボタン（押すたびに切り替わる）：普通 → 🔂 この項目 → 🔁 レベル内 → 🔁 全部
 //   普通：最後まで流して止まる / この項目：今の項目だけをくり返す（⏭ で次の項目をくり返す。聞いた回数は各項目1回だけ）
 //   レベル内：今のレベルの最後まで行ったら、そのレベルの最初へ / 全部：最後まで行ったら最初へ
-const REPEAT = { off: "普通の再生", one: "この項目をくり返す", level: "レベル内でくり返す", all: "全部くり返す" };
-const REPEAT_SHORT = { off: "普通", one: "この項目", level: "レベル内", all: "全部" };
+const IN_LV = isQuiz ? "100問内" : "レベル内";
+const REPEAT = { off: "普通の再生", one: "この項目をくり返す", level: IN_LV + "でくり返す", all: "全部くり返す" };
+const REPEAT_SHORT = { off: "普通", one: "この項目", level: IN_LV, all: "全部" };
 // よくあるリピートの印：循環する矢印。この項目は中に「1」、レベル内は中に「Lv」。普通は薄い矢印
-const repeatIcon = m => `<svg viewBox="0 0 32 24" width="40" height="30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13V9a3 3 0 0 1 3-3h16"/><path d="M21 3l3 3-3 3"/><path d="M27 11v4a3 3 0 0 1-3 3H8"/><path d="M11 21l-3-3 3-3"/></g>${m === "one" ? `<text x="16" y="15.6" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor">1</text>` : m === "level" ? `<text x="16" y="15.2" text-anchor="middle" font-size="8.5" font-weight="800" fill="currentColor">Lv</text>` : ""}</svg>`;
-function renderRepeat() { const m = repeatMode(); $("repeat").innerHTML = repeatIcon(m) + `<span>${REPEAT_SHORT[m]}</span>`; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "再生モード：" + REPEAT[m]); $("repeat").title = REPEAT[m] + "（押すたびに 普通 → この項目 → レベル内 → 全部）"; }
+const repeatIcon = m => `<svg viewBox="0 0 32 24" width="40" height="30" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 13V9a3 3 0 0 1 3-3h16"/><path d="M21 3l3 3-3 3"/><path d="M27 11v4a3 3 0 0 1-3 3H8"/><path d="M11 21l-3-3 3-3"/></g>${m === "one" ? `<text x="16" y="15.6" text-anchor="middle" font-size="10" font-weight="800" fill="currentColor">1</text>` : m === "level" ? `<text x="16" y="15.2" text-anchor="middle" font-size="${isQuiz ? 7 : 8.5}" font-weight="800" fill="currentColor">${isQuiz ? "100" : "Lv"}</text>` : ""}</svg>`;
+function renderRepeat() { const m = repeatMode(); $("repeat").innerHTML = repeatIcon(m) + `<span>${REPEAT_SHORT[m]}</span>`; $("repeat").classList.toggle("on", m !== "off"); $("repeat").setAttribute("aria-label", "再生モード：" + REPEAT[m]); $("repeat").title = REPEAT[m] + "（押すたびに 普通 → この項目 → ${IN_LV} → 全部）"; }
 const repeatMode = () => settings.loopOne ? "one" : settings.loopLevel ? "level" : settings.loop ? "all" : "off";
 $("repeat").onclick = () => {
   const next = { off: "one", one: "level", level: "all", all: "off" }[repeatMode()];
   settings.loopOne = next === "one"; settings.loopLevel = next === "level"; settings.loop = next === "all";
   loopCounted.clear(); saveSettings(); renderRepeat(); player.settingsChanged();
-  $("status").textContent = { off: "普通の再生：最後まで流して止まります。", one: "🔂 この項目だけをくり返します（聞いた回数は1回だけ）。⏭ で次の項目をくり返します。", level: "🔁 今のレベルの中でくり返します。", all: "🔁 最後まで行ったら最初に戻ります。" }[next];
+  $("status").textContent = { off: "普通の再生：最後まで流して止まります。", one: "🔂 この項目だけをくり返します（聞いた回数は1回だけ）。⏭ で次の項目をくり返します。", level: isQuiz ? "🔁 今の100問の中でくり返します。" : "🔁 今のレベルの中でくり返します。", all: "🔁 最後まで行ったら最初に戻ります。" }[next];
 };
 renderRepeat();
 // ⏮：流れ始めて2秒たっていれば今の項目を最初から、すぐなら前の項目へ（音楽アプリと同じ）
@@ -658,30 +714,30 @@ $("pos-slider").oninput = e => {
 };
 $("pos-slider").onchange = e => { e.target.value = posAll[player.index] ?? 0; }; // 離したら、つまみを今の項目の所へ
 // レベルの先頭へ・次のレベルへ（今の範囲の中で。範囲がひとつのレベルなら、範囲を次のレベルに変える）
-const levelOf = it => it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
+const levelOf = it => it.kind === "sentence" ? lvOf(it.s.from) : it.w.level;
 $("lv-top").onclick = () => {
   const items = player.items, cur = player.current; if (!cur) return;
   const lv = levelOf(cur); let i = player.index;
   while (i > 0 && levelOf(items[i - 1]) === lv) i--;
   if (i !== player.index) player.jump(i);
-  $("status").textContent = `レベル${lv} の先頭です。`;
+  $("status").textContent = `${lvName(lv)} の先頭です。`;
 };
 $("lv-prev").onclick = () => {
   const items = player.items, cur = player.current; if (!cur) return;
   const lv = levelOf(cur); let j = player.index;
   while (j > 0 && levelOf(items[j - 1]) === lv) j--; // 今のレベルの先頭
-  if (j > 0) { const plv = levelOf(items[j - 1]); let i = j - 1; while (i > 0 && levelOf(items[i - 1]) === plv) i--; player.jump(i); $("status").textContent = `レベル${plv} の先頭です。`; return; }
+  if (j > 0) { const plv = levelOf(items[j - 1]); let i = j - 1; while (i > 0 && levelOf(items[i - 1]) === plv) i--; player.jump(i); $("status").textContent = `${lvName(plv)} の先頭です。`; return; }
   const f = ui[ui.mode];
-  if (f.levels.length === 1 && f.levels[0] > 1) { player.stop(); f.levels = [f.levels[0] - 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.levels[0]} にしました。`; return; }
-  $("status").textContent = "この範囲に、前のレベルはありません。";
+  if (f.levels.length === 1 && f.levels[0] > 1) { player.stop(); f.levels = [f.levels[0] - 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲を${lvName(f.levels[0])} にしました。`; return; }
+  $("status").textContent = `この範囲に、前の${isQuiz ? "100問" : "レベル"}はありません。`;
 };
 $("lv-next").onclick = () => {
   const items = player.items, cur = player.current; if (!cur) return;
   const lv = levelOf(cur), i = items.findIndex((it, j) => j > player.index && levelOf(it) > lv);
-  if (i >= 0) { player.jump(i); $("status").textContent = `レベル${levelOf(items[i])} の先頭です。`; return; }
+  if (i >= 0) { player.jump(i); $("status").textContent = `${lvName(levelOf(items[i]))} の先頭です。`; return; }
   const f = ui[ui.mode];
-  if (f.levels.length === 1 && f.levels[0] < 12) { player.stop(); f.levels = [f.levels[0] + 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲をレベル${f.levels[0]} にしました。`; return; }
-  $("status").textContent = "この範囲に、次のレベルはありません。";
+  if (f.levels.length === 1 && f.levels[0] < LEVELS) { player.stop(); f.levels = [f.levels[0] + 1]; f[idxField()] = 0; saveUi(); reload(); $("status").textContent = `範囲を${lvName(f.levels[0])} にしました。`; return; }
+  $("status").textContent = `この範囲に、次の${isQuiz ? "100問" : "レベル"}はありません。`;
 };
 $("en-rate").oninput = e => { settings.enRate = +e.target.value; saveSettings(); renderControls(); syncSettingsForm(); };
 $("en-rate").onchange = () => player.settingsChanged();
@@ -694,6 +750,8 @@ $("card").addEventListener("click", e => {
   const ck = e.target.closest("[data-check]");
   if (ck && player.current) { const k = keyOf(player.current); setKnown(k, !isKnown(k)); ck.setAttribute("aria-pressed", String(isKnown(k))); renderSummary(); return; }
   if (e.target.closest("[data-reveal]")) { reveal(); return; }
+  const ch = e.target.closest("[data-choice]");
+  if (ch && choosing()) { pickChoice(ch.dataset.choice); return; }
   const pw = e.target.closest("[data-play-word]");
   if (pw) { const w = data.wordByNo.get(+pw.dataset.playWord); if (w) player.playOnce({ kind: "word", w }, "en"); return; }
   if (e.target.closest("#ja") && settings.jaDisplay === "tap") { revealed = !revealed; renderCard(); }
@@ -702,6 +760,12 @@ document.addEventListener("keydown", e => {
   if (e.target.closest("input, select, textarea, dialog")) return;
   if (testing()) {
     if (e.key === "ArrowRight") player.go(1); else if (e.key === "ArrowLeft") player.go(-1);
+    else if (choosing()) { // 4択：1〜4 か A〜D で選び、答えたあとは Enter で次へ・スペースで英文
+      const a = AB["1234".indexOf(e.key)] || AB.find(x => x === e.key.toUpperCase());
+      if (a && !e.ctrlKey && !e.metaKey) pickChoice(a);
+      else if (tstate.open && e.key === "Enter" && !e.target.closest("button")) player.go(1);
+      else if (tstate.open && e.key === " " && !e.target.closest("button")) { e.preventDefault(); $("t-replay").click(); }
+    }
     else if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") { e.preventDefault(); reveal(); }
     else if (e.key === "o" || e.key === "1") judge(true); else if (e.key === "x" || e.key === "2") judge(false);
     return;
@@ -725,7 +789,7 @@ $("card").addEventListener("touchend", e => {
 // Google の許可は画面を開くたびに1回必要（「同期する」を押す）。許可のあとは、記録が変わるたびに自動で同期する
 let syncing = false, syncAgain = false, syncTimer = null, lastSync = null, syncErr = "";
 // 前回の同期のあとに変えた記録があるか（画面を閉じても分かるよう、同期した時刻を残す）
-let unsent = Object.values(allProgress()).some(r => Math.max(r.u || 0, r.pt || 0, r.pe || 0) > +(localStorage.getItem("uew-progress-synced") || 0));
+let unsent = Object.values(allProgress()).some(r => Math.max(r.u || 0, r.pt || 0, r.pe || 0) > +(localStorage.getItem(BOOK + "-progress-synced") || 0));
 const clientIdNow = () => localStorage.getItem(CLIENT_KEY) || "";
 function renderSync() {
   const b = $("sync"), ok = hasToken(clientIdNow());
@@ -747,7 +811,7 @@ async function syncNow(interactive) {
     const merged = await syncProgress(token, allProgress(), mergeProgress);
     if (applyMerged(merged)) { renderCard(); renderSummary(); }
     if (applyExplain(await syncExplain(token, allExplain(), mergeExplain))) renderCard();
-    lastSync = new Date(); localStorage.setItem("uew-progress-synced", String(startedAt));
+    lastSync = new Date(); localStorage.setItem(BOOK + "-progress-synced", String(startedAt));
   } catch (e) {
     unsent ||= before; syncErr = e.message;
     $("status").textContent = "記録の同期：" + e.message;
@@ -777,6 +841,7 @@ $("sync").onclick = () => syncNow(true);
 //   ChatGPT（Web）：問い合わせ文をコピーして ChatGPT を開く → 答えを貼り付けて保存（無料）
 //   OpenAI API：API キーがあれば自動で作る（有料）
 //   読み上げ：端末の音声合成（無料）
+const EX_NAME = isQuiz ? "解説" : "文の構造の解説";
 let exBusy = null;      // API で問い合わせ中の例文 ID
 let exPasting = null;   // 答えの貼り付け欄を開いている例文 ID
 let exDraft = "";       // 貼り付け欄の中身（画面を描き直しても消えないように）
@@ -795,11 +860,11 @@ function explainBlock(s) {
   const ask = `<button type="button" class="ex-btn" data-ex-web>💬 ChatGPT に${ex ? "もう一度" : ""}聞く（無料）</button>${hasOpenAI() ? `<button type="button" class="ex-btn sub" data-ex-make>⚡ API で自動作成</button>` : ""}`;
   // 解説（単語・フレーズ・訳を含む）は「文の構造の解説を見る」で開く。「日本語を見る」は例文の訳だけ
   const hideBtn = ""; // 閉じるは開いた部分の先頭にある（renderSentence）
-  if ((settings.jaDisplay !== "always" || testing()) && !exOpen) return `<div class="explain"><div class="ex-tools"><button type="button" class="ex-btn" data-ex-show>📖 文の構造の解説を見る</button>${ask}</div>${paste}</div>`;
-  if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">文の構造の解説はまだありません</span>${hideBtn}</div>${paste}</div>`;
+  if ((settings.jaDisplay !== "always" || testing()) && !exOpen) return `<div class="explain"><div class="ex-tools"><button type="button" class="ex-btn" data-ex-show>📖 ${EX_NAME}を見る</button>${ask}</div>${paste}</div>`;
+  if (!ex) return `<div class="explain"><div class="ex-tools">${ask}<span class="hint">${isQuiz ? "ChatGPT の解説" : "文の構造の解説"}はまだありません</span>${hideBtn}</div>${paste}</div>`;
   const body = esc(ex.display).replace(/【([^】]+)】/g, "<b>【$1】</b>").replace(/\n/g, "<br>");
   return `<div class="explain">
-    <h3>文の構造（解説）</h3>
+    <h3>${isQuiz ? "ChatGPT の解説" : "文の構造（解説）"}</h3>
     <div class="ex-body">${body}</div>
     <div class="ex-tools"><button type="button" class="ex-btn" data-ex-play>${exPlaying === s.id ? "■ 止める" : "🔊 解説を聞く"}</button>
     ${ask}
@@ -807,7 +872,7 @@ function explainBlock(s) {
     ${paste}
   </div>`;
 }
-const saveExplain = (s, ex) => putExplain(s.id, { ...ex, lv: Math.ceil(s.from / 1000) });
+const saveExplain = (s, ex) => putExplain(s.id, { ...ex, lv: lvOf(s.from) });
 async function makeExplain(s) {
   if (exBusy) return;
   exBusy = s.id; renderCard();
@@ -927,7 +992,7 @@ function errReport() {
   for (const [k, note] of errList().sort((a, b) => a[0].localeCompare(b[0]))) {
     if (k[0] === "s") {
       const s = data?.sentenceById.get(k.slice(1));
-      lines.push(`[例文 ${k.slice(1)}] ${s ? s.en + " ／ " + s.ja : ""}\n  メモ: ${note || "（なし）"}`);
+      lines.push(`[${isQuiz ? "本冊" : "例文"} ${k.slice(1)}] ${s ? s.en + " ／ " + s.ja : ""}\n  メモ: ${note || "（なし）"}`);
     } else {
       const w = data?.wordByNo.get(+k.slice(1));
       lines.push(`[単語 ${k.slice(1).padStart(5, "0")}] ${w ? w.word + " ／ " + w.senses.map(x => (x.pos ? x.pos + " " : "") + x.text).join("；") : ""}\n  メモ: ${note || "（なし）"}`);
@@ -949,16 +1014,17 @@ function syncRangeForm() {
   const f = ui[ui.mode];
   for (const c of $("r-levels").querySelectorAll("input")) c.checked = f.levels.includes(+c.value);
   $("r-from").value = f.from; $("r-to").value = f.to;
-  $("r-known").value = f.known || "";   $("r-category").value = f.category || ""; $("r-toeic").checked = !!f.toeic; $("r-ps").checked = !!f.ps; $("r-shuffle").checked = !!f.shuffle;
+  $("r-known").value = f.known || "";   $("r-category").value = f.category || ""; $("r-toeic").checked = !!f.toeic; $("r-ps").checked = !!f.ps; $("r-shuffle").checked = !!f.shuffle; $("r-knock").checked = !!f.knock;
 }
 $("range-summary").onclick = () => openSettings("range"); // 上の範囲の表示を押しても開く
-for (const id of ["r-levels", "r-from", "r-to", "r-category", "r-toeic", "r-ps", "r-known", "r-shuffle"]) {
+for (const id of ["r-levels", "r-from", "r-to", "r-category", "r-toeic", "r-ps", "r-known", "r-shuffle", "r-knock"]) {
   $(id).addEventListener("change", () => {
     const f = ui[ui.mode];
     f.levels = [...$("r-levels").querySelectorAll("input:checked")].map(c => +c.value); f.from = $("r-from").value; f.to = $("r-to").value; f.known = $("r-known").value;
     if (ui.mode === "sentence") f.category = $("r-category").value;
     else { f.toeic = $("r-toeic").checked; f.ps = $("r-ps").checked; }
     if (f.shuffle !== $("r-shuffle").checked) { f.shuffle = $("r-shuffle").checked; f.seed = Date.now() % 1e9; }
+    f.knock = $("r-knock").checked;
     f.index = 0; f.tindex = 0; saveUi(); reload(false);
   });
 }
@@ -1011,7 +1077,7 @@ function renderDevice() {
   const packs = Object.values(st.packs || {});
   const lv = [...new Set(packs.filter(p => p.kind === "en").map(p => p.level))].sort((a, b) => a - b);
   const size = packs.reduce((a, p) => a + p.size, 0);
-  $("d-device").textContent = `取り込み済み: ${lv.length ? "レベル " + lv.join("・") : "音声なし"}（音声 ${fmtMB(size)}）／データ作成 ${st.built ? new Date(st.built).toLocaleString("ja-JP") : "-"}`;
+  $("d-device").textContent = `取り込み済み: ${isQuiz ? `問題 ${data?.sentences.length || 0}` : lv.length ? "レベル " + lv.join("・") : "音声なし"}（音声 ${fmtMB(size)}）／データ作成 ${st.built ? new Date(st.built).toLocaleString("ja-JP") : "-"}`;
 }
 function prepData() {
   $("d-client").value = localStorage.getItem(CLIENT_KEY) || "";
@@ -1087,7 +1153,7 @@ $("d-upload").onclick = () => runDrive(async (token, progress) => {
   setRemote(true); return msg;
 });
 $("d-clear").onclick = async () => {
-  if (!confirm("この端末に保存した単語データと音声を消します。Google Drive のデータは消えません。よろしいですか？")) return;
+  if (!confirm(`この端末に保存した「${BOOK_NAME}」のデータと音声を消します。Google Drive のデータは消えません。よろしいですか？`)) return;
   player.stop();
   await clearDevice();
   location.reload();
@@ -1095,7 +1161,7 @@ $("d-clear").onclick = async () => {
 
 function setupFilters() {
   $("r-category").length = 1;
-  $("r-levels").innerHTML = ALL_LV().map(i => `<label title="${(i - 1) * 1000 + 1}〜${i * 1000}"><input type="checkbox" id="r-lv-${i}" value="${i}"> ${i}</label>`).join("");
+  $("r-levels").innerHTML = ALL_LV().map(i => `<label title="${(i - 1) * UNIT + 1}〜${i * UNIT}"><input type="checkbox" id="r-lv-${i}" value="${i}"> ${isQuiz ? lvShort(i) + "〜" : i}</label>`).join("");
   for (const c of data.categories) $("r-category").insertAdjacentHTML("beforeend", `<option>${esc(c)}</option>`);
 }
 
@@ -1160,7 +1226,7 @@ function statsHtml() {
   const byMode = {}, byLevel = {}, byCat = {}, weak = [], missed = {};
   for (const it of items) {
     const k = keyOf(it), r = P[k];
-    const lv = it.kind === "sentence" ? Math.ceil(it.s.from / 1000) : it.w.level;
+    const lv = levelOf(it);
     const L = byLevel[lv] ||= { c: 0, x: 0, known: 0, n: 0 };
     L.n++; if (r?.k) L.known++;
     if (!r || !(r.c || r.x)) continue;
@@ -1174,11 +1240,11 @@ function statsHtml() {
   const rows = (list, head) => `<table><tr>${head.map(h => `<th>${h}</th>`).join("")}</tr>${list.join("")}</table>`;
   const modeRows = Object.keys(MODE_NAME).flatMap(m => ["sentence", "word"].map(kind => {
     const M = byMode[m + "|" + kind]; if (!M) return "";
-    return `<tr><td>${MODE_NAME[m]}</td><td>${kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td><td>${M.n && kind === "sentence" ? Math.round(M.s / M.n) + "%" : "-"}</td></tr>`;
+    return `<tr><td>${MODE_NAME[m]}</td><td>${isQuiz ? "問題" : kind === "sentence" ? "例文" : "単語"}</td><td>${M.c + M.x}</td><td>${pct(M.c, M.x)}</td><td>${M.n && kind === "sentence" && m !== "choice" ? Math.round(M.s / M.n) + "%" : "-"}</td></tr>`;
   })).filter(Boolean);
   const levelRows = Object.entries(byLevel).filter(([, L]) => L.c + L.x || L.known).sort((a, b) => a[0] - b[0])
-    .map(([lv, L]) => `<tr><td>レベル${lv}</td><td>${L.c + L.x}</td><td>${pct(L.c, L.x)}</td><td>${L.known}/${L.n}</td></tr>`);
-  const catRows = Object.entries(byCat).filter(([, C]) => C.c + C.x >= 3).sort((a, b) => a[1].c / (a[1].c + a[1].x) - b[1].c / (b[1].c + b[1].x)).slice(0, 10)
+    .map(([lv, L]) => `<tr><td>${lvName(+lv)}</td><td>${L.c + L.x}</td><td>${pct(L.c, L.x)}</td><td>${L.known}/${L.n}</td></tr>`);
+  const catRows = Object.entries(byCat).filter(([cat, C]) => cat && C).filter(([, C]) => C.c + C.x >= 3).sort((a, b) => a[1].c / (a[1].c + a[1].x) - b[1].c / (b[1].c + b[1].x)).slice(0, 10)
     .map(([cat, C]) => `<tr><td>${esc(cat)}</td><td>${C.c + C.x}</td><td>${pct(C.c, C.x)}</td></tr>`);
   weak.sort((a, b) => (b.x - b.c) - (a.x - a.c) || b.x - a.x);
   const weakList = weak.slice(0, 20).map(({ it, k, c, x }) => {
@@ -1190,9 +1256,9 @@ function statsHtml() {
   if (!modeRows.length) return `<p class="hint">まだテストの記録がありません。「テスト」で ○ × を付けると、ここに成績と苦手が出ます（記録は「同期する」で全端末共通）。</p>`;
   return `
     <h3>出題のしかた別</h3>${rows(modeRows, ["出題", "種類", "回答数", "正答率", "平均一致"])}
-    <h3>レベル別</h3>${rows(levelRows, ["レベル", "回答数", "正答率", "覚えた"])}
+    <h3>${isQuiz ? "100問ごと" : "レベル別"}</h3>${rows(levelRows, [isQuiz ? "番号" : "レベル", "回答数", "正答率", "覚えた"])}
     ${catRows.length ? `<h3>正答率の低いカテゴリ（例文）</h3>${rows(catRows, ["カテゴリ", "回答数", "正答率"])}` : ""}
-    <h3>苦手な例文・単語（× が多い順）</h3><ul class="weak">${weakList.join("") || "<li class='hint'>なし</li>"}</ul>
+    <h3>苦手な${isQuiz ? "問題" : "例文・単語"}（× が多い順）</h3><ul class="weak">${weakList.join("") || "<li class='hint'>なし</li>"}</ul>
     ${missedList.length ? `<h3>よく言えない・書けない単語（シャドーイング・書き取り・日→英）</h3><div class="chips">${missedList.join("")}</div>` : ""}
     <p class="hint">苦手なものだけを練習するには「範囲」→「苦手なものだけ」を選んでください。</p>`;
 }
@@ -1302,7 +1368,7 @@ $("t-undo").onclick = () => {
   session[j.ok ? "c" : "x"] = Math.max(0, session[j.ok ? "c" : "x"] - 1);
   renderSummary();
   const i = player.items.findIndex(it => keyOf(it) === j.k);
-  if (i >= 0 && i !== player.index) player.jump(i); else renderCard();
+  if (i >= 0 && i !== player.index) player.jump(i); else { if (choosing()) { player.once.pause(); Object.assign(tstate, { open: false, pick: undefined }); exOpen = false; } renderCard(); }
   $("status").textContent = `直前の ${j.ok ? "○" : "×"} を取り消しました。`;
 };
 
@@ -1319,19 +1385,20 @@ for (const t of document.querySelectorAll("dialog .dlg-tabs")) t.addEventListene
 // 位置バーの下のレベル番号：押すと、そのレベルの最初（範囲内でいちばん早い項目）へ
 $("lv-labels").addEventListener("click", e => {
   const b = e.target.closest("[data-lv-start]"); if (!b) return;
-  const g = +b.dataset.lvStart, lv = b.textContent;
+  const g = +b.dataset.lvStart, lv = +b.dataset.lv;
   // そのレベルで範囲に入っている、いちばん早い項目
   const end = (() => { const nx = b.nextElementSibling; return nx ? +nx.dataset.lvStart : Infinity; })();
   const hit = posSorted.find(([p]) => p >= g && p < end);
-  if (hit) { player.jump(hit[1]); $("status").textContent = `レベル${lv} の最初です。`; }
-  else $("status").textContent = `レベル${lv} は今の範囲に入っていません（設定の「範囲」でチェックすると選べます）。`; // 範囲の外へは動かない
+  if (hit) { player.jump(hit[1]); $("status").textContent = `${lvName(lv)} の最初です。`; }
+  else $("status").textContent = `${lvName(lv)} は今の範囲に入っていません（設定の「範囲」でチェックすると選べます）。`; // 範囲の外へは動かない
 });
 
 // 範囲のレベルの表し方：全部なら「全レベル」、続いている所は「1〜3」、ほかは「・」でつなぐ
 function fmtLevels(L) {
   const a = [...L].sort((x, y) => x - y);
-  if (a.length === 12) return "全レベル";
-  if (!a.length) return "レベルなし";
+  if (a.length === LEVELS) return isQuiz ? "全問" : "全レベル";
+  if (!a.length) return isQuiz ? "範囲なし" : "レベルなし";
+  if (isQuiz) { const out = []; let s = a[0]; a.forEach((x, i) => { if (a[i + 1] !== x + 1) { out.push(lvName(s).split("〜")[0] + "〜" + lvName(x).split("〜")[1]); s = a[i + 1]; } }); return out.join("・"); }
   const out = []; let s = a[0], p = a[0];
   for (const x of [...a.slice(1), null]) { if (x === p + 1) { p = x; continue; } out.push(s === p ? `${s}` : p === s + 1 ? `${s}・${p}` : `${s}〜${p}`); s = p = x; }
   return "レベル" + out.join("・");
@@ -1342,7 +1409,7 @@ for (const [id, on] of [["r-lv-all", true], ["r-lv-none", false]]) $(id).onclick
   $("r-levels").dispatchEvent(new Event("change"));
 };
 // 全体の番号 g の項目のレベル
-function lvOfFull(g) { const x = fullList()[g]; return x ? (x.from ? Math.ceil(x.from / 1000) : x.level) : 0; }
+function lvOfFull(g) { const x = fullList()[g]; return x ? (x.from ? lvOf(x.from) : x.level) : 0; }
 // 番号が重なるとき（例文の後ろのレベルは区切りが近い）は、1つおきにバーの上へ出す
 function spreadLvLabels() {
   let last = -1e9, up = false;
@@ -1414,24 +1481,25 @@ const SLOT = {
     sum: fs => { const { data: d, ja } = classifyFiles(fs); return `data.json ${d ? "あり" : "なし"}・日本語の音声 ${ja.size} 件`; } },
   sounds: { label: "Sounds フォルダ", accept: ".mp3,audio/mpeg", keep: /\.mp3$/i, sum: fs => `英語の音声 ${classifyFiles(fs).en.size} 件` },
 };
+if (isQuiz) SLOT.dist = { label: "問題データ（questions.json）", file: true, accept: ".json,application/json", keep: /\.json$/i, sum: fs => classifyFiles(fs).data ? "問題データ あり" : "questions.json ではありません" };
 const picked = { "a-dist": [], "a-sounds": [], "b-dist": [], "b-sounds": [] };
 function renderSlot(el) {
   const s = SLOT[el.dataset.slot.slice(2)], fs = picked[el.dataset.slot];
   el.querySelector(".pick-state").textContent = fs.length ? s.sum(fs) : "まだ選んでいません";
   el.querySelector(".pick-reset").hidden = !fs.length;
-  $("d-l-import").disabled = busy || !classifyFiles(picked["b-dist"]).data || !picked["b-sounds"].length;
+  $("d-l-import").disabled = busy || !classifyFiles(picked["b-dist"]).data || (!isQuiz && !picked["b-sounds"].length); // でる1000問は問題データだけの入れ替えもできる
   $("d-upload").disabled = busy || !classifyFiles(picked["a-dist"]).data || !picked["a-sounds"].length;
 }
 for (const el of document.querySelectorAll(".pick-slot")) {
   const s = SLOT[el.dataset.slot.slice(2)];
-  const dir = canPickDir || el.dataset.slot.startsWith("a-"); // A の ① は PC だけで出る
+  const dir = !s.file && (canPickDir || el.dataset.slot.startsWith("a-")); // A の ① は PC だけで出る
   el.innerHTML = `<span class="pick-name">${s.label}</span>
-    <label class="btn small file-btn">${dir ? "フォルダを選ぶ" : "ファイルを追加"}<input type="file" multiple hidden ${dir ? "webkitdirectory" : `accept="${s.accept}"`}></label>
+    <label class="btn small file-btn">${s.file ? "ファイルを選ぶ" : dir ? "フォルダを選ぶ" : "ファイルを追加"}<input type="file" ${s.file ? "" : "multiple"} hidden ${dir ? "webkitdirectory" : `accept="${s.accept}"`}></label>
     <button type="button" class="btn small pick-reset" hidden>選び直す</button>
     <span class="pick-state hint"></span>`;
   el.querySelector("input").onchange = e => {
     const fs = picked[el.dataset.slot];
-    if (dir) fs.length = 0; // フォルダは選び直し。ファイルは足していく
+    if (dir || s.file) fs.length = 0; // フォルダは選び直し。ファイルは足していく
     const seen = new Set(fs.map(f => f.name + "/" + f.size));
     for (const f of e.target.files) if (s.keep.test(f.name) && !seen.has(f.name + "/" + f.size)) fs.push(f);
     e.target.value = ""; renderSlot(el);

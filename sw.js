@@ -3,8 +3,8 @@
 // ブラウザの HTTP キャッシュ（GitHub Pages は約10分）を使わず、毎回サーバーに確かめるので、push した直後から新しい版になる。
 // 書籍データ（単語データ・音声）はここでは扱わない（Drive 連携で端末に保存する）。
 // ファイルを変えたら CACHE の番号を上げる（app.js の APP_VERSION も合わせる）。
-const CACHE = "uew-app-v83";
-const FILES = ["./", "index.html", "style.css", "app.js", "player.js", "data.js", "text.js", "drive.js", "progress.js", "judge.js", "openai.js", "explain.js", "music.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
+const CACHE = "uew-app-v84";
+const FILES = ["./", "index.html", "style.css", "app.js", "player.js", "book.js", "data.js", "text.js", "drive.js", "progress.js", "judge.js", "openai.js", "explain.js", "music.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));

@@ -1,6 +1,7 @@
 {
   "name": "究極の英単語 リスニング",
   "short_name": "英単語リスニング",
+  "description": "究極の英単語・でる1000問",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
