@@ -23,7 +23,7 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v85"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v86"; // sw.js の CACHE の番号と合わせる
 const SKEY = BOOK + "-settings-v1", UKEY = BOOK + "-ui-v1"; // 設定と範囲は本ごと
 if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開いたとき：速さ・音楽などは究極の英単語の設定を引き継ぐ
   const s = JSON.parse(localStorage.getItem("uew-settings-v1") || "{}");
@@ -182,6 +182,8 @@ function sentenceDetail(s) {
       ${choosing() ? "" : choiceList(s.quiz, true, null)}
       ${s.ja && testing() ? `<h3>和訳</h3><p class="p-ja book-note">${esc(s.ja)}</p>` : ""}
       <h3>本の解説</h3><p class="book-note">${s.quiz.explanation ? esc(s.quiz.explanation) : `<span class="hint">この問題の解説はデータに入っていません（下の「ChatGPT に聞く」で作れます）。</span>`}</p>
+      ${s.quiz.notes ? `<h3>TEX's notes</h3><p class="book-note">${esc(s.quiz.notes)}</p>` : ""}
+      ${s.quiz.vocab ? `<h3>注（語句）</h3><p class="book-note">${esc(s.quiz.vocab)}</p>` : ""}
     </div>` : "") : exOpen || (showJa && always) ? `
     <div class="sub">
       <h3>この例文の単語</h3>

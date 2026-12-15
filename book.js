@@ -30,7 +30,7 @@ export function readQuestions(json, built) {
   const seen = new Set();
   const questions = list.filter(q => Number.isInteger(q.bookNo) && q.bookNo > 0 && !seen.has(q.bookNo) && BLANK.test(q.stem || "") &&
     AB.every(a => q.choices?.[a]) && AB.includes(q.answer) && seen.add(q.bookNo))
-    .map(({ bookNo, knockNo, stem, choices, answer, translation, explanation }) => ({ bookNo, knockNo, stem, choices, answer, translation, explanation }))
+    .map(({ bookNo, knockNo, stem, choices, answer, translation, explanation, notes, vocab }) => ({ bookNo, knockNo, stem, choices, answer, translation, explanation, notes, vocab }))
     .sort((a, b) => a.bookNo - b.bookNo);
   if (!questions.length) throw new Error("使える問題がありません。questions.json を選んでください。");
   return { questions, built };
