@@ -10,11 +10,64 @@ const QUIZ = {
   deru: { name: "でる1000問", last: 1049, audio: "Deru1000_", store: "deru-book-v1", base: "./_deru/", drive: "d1k-", record: "deru-", file: "questions.json" },
   goi: { name: "語彙・熟語1000問", last: 1000, audio: "Goi1000_", store: "goi-book-v1", base: "./_goi/", drive: "g1k-", record: "goi-", file: "goi-questions.json" }
 };
+// 読む本・解く本（教科書と鬼シリーズ）。取り込みの単位は「まとまり（set）」。鬼シリーズは原本を互いに参照するので、1つのまとまりにする
+//   file: 文章のデータ / parts: 原本の画像（名前は「id-ページ3桁.jpg」。フォルダの名前が分からない iPhone でも、ファイル名だけで見分けられる）
+export const SETS = {
+  forest: { name: "総合英語Forest 6th", books: ["forest"], file: "forest.json", folder: "forest", store: "forest-book-v1", base: "./_forest/", drive: "f6k-",
+    parts: [{ id: "forest", name: "総合英語Forest 6th", first: 17, last: 640, label: "p." }] },
+  oni: { name: "鬼シリーズ", books: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
+    parts: [{ id: "grammar", name: "英文法の鬼100則", first: 1, last: 440, label: "PDF " }, { id: "idioms", name: "英熟語の鬼100則", first: 1, last: 438, label: "PDF " },
+      { id: "listening", name: "英語リスニングの鬼100則", first: 1, last: 438, label: "PDF " }, { id: "writing", name: "英語ライティングの鬼100則", first: 1, last: 446, label: "PDF " }] }
+};
+export const pageFile = (id, n) => `${id}-${String(n).padStart(3, "0")}.jpg`;
+
+// 左上のリストに出す本。page: その本の画面。set: データのまとまり。本を増やすときは、ここに足す
+export const BOOKS = {
+  uew: { name: "究極の英単語", page: "index.html", set: "uew" },
+  deru: { name: "でる1000問", page: "index.html", set: "deru" },
+  goi: { name: "語彙・熟語1000問", page: "index.html", set: "goi" },
+  forest: { name: "総合英語Forest 6th", page: "forest.html", set: "forest" },
+  grammar: { name: "英文法の鬼100則", page: "grammar.html", set: "oni" },
+  writing: { name: "英語ライティングの鬼100則", page: "writing.html", set: "oni" }
+};
 const picked = document.documentElement.dataset.book;
-export const BOOK = QUIZ[picked] ? picked : "uew";
+export const BOOK = BOOKS[picked] ? picked : "uew";
+export const SET = BOOKS[BOOK].set;
+export const material = SETS[SET] || null;   // 教科書・鬼シリーズのとき
 export const quiz = QUIZ[BOOK] || null;
 export const isQuiz = !!quiz;
-export const BOOK_NAME = quiz ? quiz.name : "究極の英単語";
+export const BOOK_NAME = BOOKS[BOOK].name;
+// 「取り込むデータ」の名前（まとまりごと）
+export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", oni: "鬼シリーズ（英文法・ライティング）" };
+export const DATASET_NAME = DATASETS[SET];
+// 選んだファイルの名前から、どの本のデータかを見分ける（違う本のものを選んだときに知らせる）
+export function guessSet(files) {
+  const has = re => files.some(f => re.test(f.name));
+  for (const [id, s] of Object.entries(SETS)) if (has(new RegExp("^" + s.file.replace(".", "\\.") + "$", "i")) || has(new RegExp(`^(${s.parts.map(p => p.id).join("|")})-\\d{3}\\.jpg$`, "i"))) return id;
+  if (has(/^goi-?questions.*\.json$|^Goi1000_\d{4}\.mp3$/i)) return "goi";
+  if (has(/^questions.*\.json$|^Deru1000_\d{4}\.mp3$/i)) return "deru";
+  if (has(/^data\.json$/i)) return "uew";
+  return null;
+}
+
+// ---- 原本の画像のまとめ方（取り込み・Drive への保存は、50ページずつを1組にする） ----
+const PER = 50;
+export const pageLevel = file => { // 画像の名前 → 組の番号（この本の画像でなければ null）
+  const m = /^([a-z]+)-(\d{3})\.jpg$/.exec(file), i = m ? material.parts.findIndex(p => p.id === m[1]) : -1;
+  if (i < 0 || +m[2] < material.parts[i].first || +m[2] > material.parts[i].last) return null;
+  return (i + 1) * 100 + Math.ceil(m[2] / PER);
+};
+export const partOfLevel = lv => material.parts[Math.floor(lv / 100) - 1];
+export const pagesOfPart = p => Array.from({ length: p.last - p.first + 1 }, (_, i) => pageFile(p.id, p.first + i));
+export const levelsOfPart = p => [...new Set(pagesOfPart(p).map(pageLevel))];
+export const pageLevelName = lv => { const p = partOfLevel(lv), k = lv % 100; return `${p.name} ${Math.max(p.first, (k - 1) * PER + 1)}〜${Math.min(p.last, k * PER)}ページ`; };
+// 保存した形を確かめる（形の違うデータで上書きしない）
+export function readMaterial(json) {
+  const bad = () => new Error(`${material.file} の中身が「${DATASET_NAME}」のものではありません。選び直してください。`);
+  if (!json || json.set !== SET) throw bad();
+  if (SET === "forest" ? !json.chapters?.length : !material.books.every(b => json[b]?.lessons?.length)) throw bad();
+  return json;
+}
 
 export const UNIT = isQuiz ? 100 : 1000;     // ひとつの区切り（レベル）に入る番号の数
 export const LAST_NO = quiz ? quiz.last : 12000;

@@ -1,7 +1,7 @@
 {
-  "name": "究極の英単語 リスニング",
-  "short_name": "英単語リスニング",
-  "description": "究極の英単語・でる1000問",
+  "name": "英語学習",
+  "short_name": "英語学習",
+  "description": "単語・教科書・問題集を1つにまとめた英語学習アプリ",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

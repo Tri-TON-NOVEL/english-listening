@@ -356,3 +356,33 @@ dialog .row { flex-wrap: wrap; }
 .bgm-row .bgmbar .chip.repeat-btn:not(.on) { color: var(--muted); }
 #d-progress { width: 100%; height: 10px; margin-top: 8px; accent-color: var(--accent); }
 #d-status { margin: 4px 0 0; }
+/* ---- どの本でも共通：「聞く・調べる・記憶」と、記憶したフレーズの一覧 ---- */
+.acts { display: inline-flex; gap: 6px; white-space: nowrap; vertical-align: middle; user-select: none; -webkit-user-select: none; }
+.acts button, #view .acts button { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 4px 12px; font: 14px/1.6 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Yu Gothic UI", sans-serif; }
+.acts .keep[aria-pressed="true"], #view .acts .keep[aria-pressed="true"], .acts .go { background: var(--accent); border-color: var(--accent); color: #fff; }
+.card > .acts, .card div > .acts { display: flex; margin: 0 0 12px; }
+.lookHint { position: fixed; inset: auto auto 24px 50%; transform: translateX(-50%); margin: 0; border: 0; width: max-content; max-width: calc(100vw - 32px); background: #2b2b2e; color: #fff; border-radius: 12px; padding: 12px 18px; font-size: 15px; line-height: 1.6; z-index: 50; }
+.lookHint:empty { display: none; }
+.phraseHere { background: color-mix(in srgb, var(--accent) 16%, transparent) !important; box-shadow: 0 0 0 8px color-mix(in srgb, var(--accent) 16%, transparent); border-radius: 4px; }
+#phrases-body { outline: none; } #phrases-body h3 { margin: 16px 0 4px; font-size: 15px; } #phrases-body p { margin: 0 0 4px; }
+.phrases { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--line); } .phrases li { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.phrases .en { font: 19px/1.5 Georgia, "Times New Roman", serif; white-space: pre-line; } .phrases .acts { display: flex; flex-wrap: wrap; margin-top: 8px; }
+.undone { display: flex; justify-content: space-between; align-items: center; background: var(--accent-soft); border-radius: 10px; padding: 8px 12px; }
+.subbar .icon { font-size: 12px; padding: 2px 10px; white-space: nowrap; }
+/* ---- データの取り込み ---- */
+.hint.pre { white-space: pre-line; } .pick-slot { margin: 6px 0; } .pick-state { display: block; margin-top: 4px; } .pick-state.warn { color: #c0392b; font-weight: 600; }
+@media (prefers-color-scheme: dark) { .pick-state.warn { color: #f08a7c; } }
+.seg.dlg-tabs.three { grid-template-columns: repeat(3, 1fr); } .seg.dlg-tabs.three button { border-bottom: 0; } .seg.dlg-tabs.three button:last-child { border-right: 0; }
+.book-select { flex: 0 1 auto; min-width: 5em; }
+.tabs { min-width: 0; }
+html:not([data-book="uew"]) .tabs button:not([data-mode]) { display: inline-block; }
+html:not([data-book="uew"]) .book-select { max-width: 13em; }
+@media (max-width: 420px) { .book-page .tabs { flex: none; gap: 0; } .book-page .tabs button { padding: 6px 9px; font-size: 14px; } .book-page .book-select { flex: 1 1 auto; padding: 5px 4px 5px 8px; font-size: 13px; } }
+/* ---- 元の場所へ戻る ---- */
+.backbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
+.backbar[hidden] { display: none; }
+.backbar button { border-radius: 999px; border: 1px solid var(--accent); font-size: 13px; padding: 5px 12px; white-space: nowrap; flex: none; }
+.backbar .back-go { background: var(--accent); color: #fff; font-weight: 600; }
+.backbar .back-off { background: transparent; color: var(--text); border-color: transparent; min-width: 36px; }
+.backbar .back-label { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.top .icon { white-space: nowrap; flex: none; } .top .book-select { min-width: 0; flex: 0 1 auto; }

@@ -3,8 +3,15 @@
 <head>
 <meta charset="utf-8">
 <script>
-// 前に選んだ本（究極の英単語 / でる1000問 / 語彙・熟語1000問）。画面を組み立てる前に決める
-try { const b = localStorage.getItem("uew-book"); document.documentElement.dataset.book = b === "deru" || b === "goi" ? b : "uew"; } catch {}
+// 前に選んだ本。画面を組み立てる前に決める。教科書・問題集なら、その画面へ移る
+try {
+  const pages = { forest: "forest.html", grammar: "grammar.html", writing: "writing.html" };
+  let b = localStorage.getItem("uew-book");
+  // 「戻る」で単語の画面へ戻ってきたときは、移らずに単語の本を開く
+  if (pages[b] && performance.getEntriesByType("navigation")[0]?.type === "back_forward") { b = localStorage.getItem("uew-last-word"); localStorage.setItem("uew-book", b || "uew"); }
+  if (pages[b]) location.replace(pages[b]);
+  else { b = b === "deru" || b === "goi" ? b : "uew"; document.documentElement.dataset.book = b; localStorage.setItem("uew-last-word", b); }
+} catch {}
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#e8784a">
@@ -16,7 +23,7 @@ try { const b = localStorage.getItem("uew-book"); document.documentElement.datas
 </head>
 <body>
 <header class="top">
-  <select id="book" class="book-select" aria-label="アプリの選択"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option><option value="goi">語彙・熟語1000問</option></select>
+  <select id="book" class="book-select" aria-label="本の選択"></select>
   <nav class="tabs" role="tablist"><!-- 例文・単語の切り替えは、究極の英単語だけ -->
     <button role="tab" data-mode="sentence" id="tab-sentence">例文</button>
     <button role="tab" data-mode="word" id="tab-word">単語</button>
@@ -29,6 +36,7 @@ try { const b = localStorage.getItem("uew-book"); document.documentElement.datas
     <button data-v="learn">学習</button><button data-v="test">テスト</button>
   </div>
   <span class="range-summary" id="range-summary"></span>
+  <button class="icon" id="open-phrases" title="記憶したフレーズの一覧">記憶</button>
   <button class="icon sync" id="sync" title="覚えたチェックとテストの記録を、iPhone・iPad・Windows で共有します">同期する</button>
 </section>
 <!-- 音楽（BGM）：英語とは別に流す。♪ 音楽 で出す・しまう -->
@@ -237,74 +245,7 @@ try { const b = localStorage.getItem("uew-book"); document.documentElement.datas
         <button type="button" class="btn danger" id="m-clear">曲をすべて消す</button>
       </fieldset>
     </section>
-    <section data-panel="data">
-      <fieldset>
-        <legend>どちらのデータを取り込むか</legend>
-        <select id="d-book" aria-label="取り込むデータ"><option value="uew">究極の英単語</option><option value="deru">でる1000問</option><option value="goi">語彙・熟語1000問</option></select>
-        <p class="hint uew-only">使うもの：<b>dist フォルダ</b>（data.json と日本語の音声）と、本の音声の <b>Sounds フォルダ</b>。</p>
-        <p class="hint deru-only">使うもの：問題データの <b>questions.json</b> と、本の音声（Deru1000_0001.mp3 など）の <b>Sounds フォルダ</b>。</p>
-        <p class="hint goi-only">使うもの：問題データの <b>goi-questions.json</b> と、合成音（Goi1000_0001.mp3 など）の <b>Sounds フォルダ</b>。</p>
-        <p class="hint">選ぶと、下の欄がその本のものに替わります（左上の選択も一緒に替わります）。</p>
-      </fieldset>
-      <fieldset>
-        <legend>この端末のデータ（<span data-book-name></span>）</legend>
-        <p id="d-device" class="hint"></p>
-        <label class="uew-only">取り込むレベル
-          <select id="d-levels">
-            <option value="">すべて（約1.1GB）</option>
-            <option value="1-3">レベル1〜3（第1巻）</option>
-            <option value="4-6">レベル4〜6（第2巻）</option>
-            <option value="7-9">レベル7〜9（第3巻）</option>
-            <option value="10-12">レベル10〜12（第4巻）</option>
-          </select>
-        </label>
-        <p class="hint uew-only">下の A・B どちらの取り込みにも使います。</p>
-        <progress id="d-progress" max="1" value="0" hidden></progress>
-        <p id="d-status" class="hint" aria-live="polite"></p>
-      </fieldset>
-
-      <fieldset>
-        <legend>A. Google Drive を通して取り込む</legend>
-        <p class="hint">① PC から自分の Google Drive（アプリ専用の場所。Drive の一覧には出ません）へ保存し、② 各端末で Drive から取り込みます。</p>
-        <div id="d-upload-box" class="d-step">
-          <p class="d-step-title">① PC から Google Drive へ保存（PC の Chrome / Edge で）</p>
-          <div class="pick-slot" data-slot="a-dist"></div>
-          <div class="pick-slot" data-slot="a-sounds"></div>
-          <div class="row"><button type="button" id="d-upload" class="btn primary" disabled>Google Drive に保存</button></div>
-        </div>
-        <div class="d-step">
-          <p class="d-step-title">② Google Drive からこの端末に取り込む</p>
-          <div class="row"><button type="button" id="d-check" class="btn small">Google Drive を確かめる</button></div>
-          <p class="hint" id="d-remote"></p>
-          <div class="row"><button type="button" id="d-download" class="btn primary" disabled>Google Drive から取り込む</button></div>
-        </div>
-      </fieldset>
-
-      <fieldset id="d-local">
-        <legend>B. フォルダから取り込む（Google を使わない）</legend>
-        <p class="hint uew-only">この端末で dist フォルダと Sounds フォルダを直接選んで取り込みます。</p>
-        <p class="hint quiz-only">この端末で問題データ（<span class="deru-only">questions.json</span><span class="goi-only">goi-questions.json</span>）と Sounds フォルダを直接選んで取り込みます。問題データを直したときは、問題データだけ選べば入れ替わります（音声と記録はそのまま）。</p>
-        <div class="pick-slot" data-slot="b-dist"></div>
-        <div class="pick-slot" data-slot="b-sounds"></div>
-        <p class="hint ios-only-hint" id="d-l-ios">iPhone・iPad ではフォルダを選べないので、「ファイルを追加」を押し、「ファイル」で各フォルダを開いて「選択」→ 全部を選びます<span class="uew-only">（dist は data.json と ja の中、Sounds は中の各フォルダ）</span>。</p>
-        <div class="row"><button type="button" id="d-l-import" class="btn primary" disabled>選んだものから取り込む</button></div>
-      </fieldset>
-
-      <fieldset>
-        <legend>Google の設定</legend>
-        <p class="hint">「同期する」（覚えた・テストの記録・解説を iPhone・iPad・Windows で共有）と、上の A で使います（B の取り込みには不要）。</p>
-        <label>OAuth クライアント ID <input type="text" id="d-client" autocomplete="off" spellcheck="false" placeholder="xxxx.apps.googleusercontent.com"></label>
-        <p class="hint">Google Cloud の「ウェブ アプリケーション」の OAuth クライアント ID（暗記カードと同じものを使えます）。</p>
-        <div class="row"><button type="button" id="d-test" class="btn">接続テスト</button><button type="button" id="d-copy" class="btn" hidden>結果をコピー</button></div>
-        <pre id="d-diag" class="diag" hidden></pre>
-      </fieldset>
-
-      <fieldset>
-        <legend>この端末のデータを消す（<span data-book-name></span>）</legend>
-        <p class="hint">取り込んだ「<span data-book-name></span>」のデータと音声だけを、この端末から消します（Google Drive や元のフォルダのデータと、覚えた・テストの記録は消えません）。</p>
-        <div class="row"><button type="button" id="d-clear" class="btn danger">この端末のデータを消す</button></div>
-      </fieldset>
-    </section>
+    <section data-panel="data"></section>
 
     <section data-panel="other">
       <fieldset>

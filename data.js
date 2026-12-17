@@ -3,15 +3,33 @@
 // 開発: 端末に無ければ開発用サーバー（tools/serve.ps1）の dist/ と Sounds/ から読む
 "use strict";
 
-import { quiz, isQuiz, quizData } from "./book.js";
+import { quiz, isQuiz, quizData, material, SETS, pageFile } from "./book.js";
 
-export const STORE = quiz ? quiz.store : "uew-book-v1"; // 書籍データを置く Cache Storage の名前（本ごとに分ける）
-const base = new URL(quiz ? quiz.base : "./_book/", location.href).href; // 保存用のキー（実在しない URL）
+const isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // 開発用サーバーのときだけ dist/ Sounds/ books-data/ を見る
+const keyBase = path => new URL(isDev ? path.replace("./", "../app/") : path, location.href).href; // 開発用サーバーでは、app/ で取り込んだデータも使えるように同じキーにする
+export const STORE = material ? material.store : quiz ? quiz.store : "uew-book-v1"; // 書籍データを置く Cache Storage の名前（本ごとに分ける）
+const base = keyBase(material ? material.base : quiz ? quiz.base : "./_book/"); // 保存用のキー（実在しない URL）
 export const dataKey = base + "data.json";
 export const audioKey = (file, kind) => base + kind + "/" + encodeURIComponent(file);
 
 let data = null;
-const isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // 開発用サーバーのときだけ dist/ Sounds/ を見る
+
+// ---- 教科書・鬼シリーズ：文章と原本の画像 ----
+const fromDevice = async (set, path) => { try { return await (await caches.open(SETS[set].store)).match(keyBase(SETS[set].base) + path) || null; } catch { return null; } };
+const fromServer = async (set, file) => { // 開発用サーバーのときだけ
+  if (!isDev) return null;
+  try { const r = await fetch(`../books-data/${SETS[set].folder}/${file}`, { cache: "no-store" }); return r.ok && !/html/.test(r.headers.get("content-type") || "") ? r : null; } catch { return null; }
+};
+// まとまりの文章（無ければ null）。別の本からも読む（問題集から教科書の節へのリンクなど）
+export async function loadSet(set) {
+  for (const r of [await fromDevice(set, "data.json"), await fromServer(set, SETS[set].file)]) if (r) try { return await r.json(); } catch {}
+  return null;
+}
+// 原本の1ページ（無ければ null）
+export async function pageBlob(set, id, n) {
+  const file = pageFile(id, n), r = await fromDevice(set, "page/" + file) || await fromServer(set, file);
+  return r ? r.blob() : null;
+}
 
 export function setData(d) {
   data = d.questions ? quizData(d) : d;

@@ -1,10 +1,16 @@
 // 画面の組み立てと操作
 "use strict";
 
-import { BOOK, BOOK_KEY, BOOK_NAME, quiz, isQuiz, UNIT, LEVELS, LAST_NO, lvOf, lvName, lvShort, LV_WORD, AB } from "./book.js";
+import { BOOK, BOOK_NAME, quiz, isQuiz, UNIT, LEVELS, LAST_NO, lvOf, lvName, lvShort, LV_WORD, AB } from "./book.js";
 import { loadData, setData, STORE, dataKey } from "./data.js";
 import { Player, defaultSettings, wordJa } from "./player.js";
-import { authorize, uploadFromPc, downloadToDevice, deviceState, clearDevice, diagnose, CLIENT_KEY, hasToken, syncProgress, syncExplain, importFromFiles, classifyFiles, remoteInfo, setRemote, checkRemote } from "./drive.js";
+import { authorize, deviceState, CLIENT_KEY, hasToken, syncProgress, syncExplain } from "./drive.js";
+import { setupData } from "./data-panel.js";
+import { syncBooks } from "./books-sync.js";
+import { setupPhrases } from "./phrases.js";
+import { setupBack, leaveByList } from "./back.js";
+import { actButtons } from "./speech.js";
+import { APP_VERSION, setPicker, setupTabs, showTab, wantsData, registerApp } from "./ui.js";
 import { keyOf, getRec, isKnown, setKnown, record, matchKnown, onProgressChange, mergeProgress, allProgress, applyMerged, addPlay, plays, resetPlays, errNote, setErr, errList, clearItems, snapshot, restoreRec } from "./progress.js";
 import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
@@ -23,33 +29,13 @@ for (const [id, k] of [["prev", "prev"], ["t-prev", "prev"], ["next", "next"], [
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 // ---- 保存する状態 ----
-export const APP_VERSION = "v87"; // sw.js の CACHE の番号と合わせる
 const SKEY = BOOK + "-settings-v1", UKEY = BOOK + "-ui-v1"; // 設定と範囲は本ごと
 if (isQuiz && !localStorage.getItem(SKEY)) { // でる1000問を初めて開いたとき：速さ・音楽などは究極の英単語の設定を引き継ぐ
   const s = JSON.parse(localStorage.getItem("uew-settings-v1") || "{}");
   localStorage.setItem(SKEY, JSON.stringify({ ...s, testDir: "choice", readMode: "en", bold: true, loop: false, loopLevel: false }));
 }
 const ALL_LV = () => Array.from({ length: LEVELS }, (_, i) => i + 1);
-// アプリの選択（究極の英単語 / でる1000問）。選んだ本で画面を開き直す
-$("book").value = BOOK;
-const OPEN_DATA = "uew-open-data"; // 開き直したあとに、データの画面をもう一度出す印
-function switchBook(v, openData = false) {
-  if (busy) { $("book").value = $("d-book").value = BOOK; $("status").textContent = $("d-status").textContent = "取り込み・保存の途中なので、終わってから切り替えてください。"; return; }
-  localStorage.setItem(BOOK_KEY, v);
-  if (openData) sessionStorage.setItem(OPEN_DATA, "1");
-  location.reload();
-}
-$("book").onchange = e => switchBook(e.target.value);
-$("d-book").onchange = e => switchBook(e.target.value, true);
-for (const el of document.querySelectorAll("[data-book-name]")) el.textContent = BOOK_NAME;
-// データの画面の本の一覧：この端末に取り込んであるかも添える
-function renderDataBook() {
-  for (const o of $("d-book").options) {
-    let st = null; try { st = JSON.parse(localStorage.getItem(o.value + "-book-state")); } catch {}
-    o.textContent = (o.dataset.name ||= o.textContent) + (st ? "（取り込み済み）" : "（まだ）");
-  }
-  $("d-book").value = BOOK;
-}
+setPicker(text => { $("status").textContent = text; }, leaveByList);
 document.title = BOOK_NAME + (isQuiz ? "" : " リスニング");
 $("r-lv-word").textContent = LV_WORD;
 for (const id of ["r-from", "r-to"]) $(id).max = LAST_NO;
@@ -340,6 +326,7 @@ function renderCard() {
   card.querySelector(".meta")?.insertAdjacentHTML("afterbegin", `<span id="pos-label" class="pos-frac" title="範囲の中で何番目か"></span>`); // 左端：範囲の中の位置（分母の位置は固定）
   card.querySelector(".meta")?.insertAdjacentHTML("beforeend", checkButton(item));
   card.querySelector(".meta")?.insertAdjacentHTML("afterend", errBlock(item));
+  addActs(card, item);
   if (focused && $(focused)) { const el = $(focused); el.focus(); el.setSelectionRange?.(el.value.length, el.value.length); }
   renderPosition();
   renderTestControls(); renderKnownBtn();
@@ -389,6 +376,29 @@ function renderPosition() {
   $("pos-slider").value = posAll[player.index] ?? 0;
   const lb = $("pos-label"); if (lb) lb.innerHTML = n ? `${player.index + 1}<span class="den">/${n}</span>` : "0/0";
 }
+
+// 「聞く・調べる・記憶」。英文が見えているときだけ、そのすぐ下に出す（テストで答えを見る前は出さない）
+function addActs(card, item) {
+  if (choosing() && !tstate.open) return;
+  const el = card.querySelector(".en:not(.hidden-en), .word"); if (!el) return;
+  const isS = item.kind === "sentence", ja = isS ? item.s.ja : item.w.senses.map(s => (s.pos ? `${s.pos} ` : "") + s.text).join("／");
+  const after = el.nextElementSibling?.matches(".ipa") ? el.nextElementSibling : el;
+  after.insertAdjacentHTML("afterend", actButtons(isS ? item.s.en : item.w.word, ja || "", true));
+}
+$("card").addEventListener("click", e => {
+  if (!e.target.closest("[data-listen]") || !player.current) return;
+  if (testing()) player.playOnce(player.current, "en"); else playTest(player.current, "en");
+});
+// 記憶したフレーズの一覧から来たとき（#/s0123/p… の形）に、その項目を開く
+const placeNow = () => { const it = player.current; return it && { href: "#/" + encodeURIComponent(keyOf(it)), label: it.kind === "sentence" ? (isQuiz ? "問題 " : "例文 ") + it.s.id : `単語 ${it.w.no}（Lv.${it.w.level}）` }; };
+setupPhrases(placeNow);
+setupBack(() => { const p = placeNow(); return p && { hash: p.href, label: p.label }; });
+function openFromHash() {
+  const [, k] = location.hash.split("/"); if (!k || !data) return;
+  history.replaceState(null, "", location.pathname);
+  gotoKey(decodeURIComponent(k));
+}
+addEventListener("hashchange", openFromHash);
 
 function renderSummary() {
   const f = ui[ui.mode];
@@ -801,7 +811,7 @@ $("card").addEventListener("touchstart", e => { touchX = e.touches[0].clientX; }
 $("card").addEventListener("touchend", e => {
   if (touchX == null) return;
   const dx = e.changedTouches[0].clientX - touchX; touchX = null;
-  if (Math.abs(dx) > 60) player.go(dx < 0 ? 1 : -1);
+  if (Math.abs(dx) > 60 && getSelection().isCollapsed) player.go(dx < 0 ? 1 : -1); // 単語を選んでいる途中の指の動きでは移らない
 });
 
 
@@ -831,6 +841,7 @@ async function syncNow(interactive) {
     const merged = await syncProgress(token, allProgress(), mergeProgress);
     if (applyMerged(merged)) { renderCard(); renderSummary(); }
     if (applyExplain(await syncExplain(token, allExplain(), mergeExplain))) renderCard();
+    await syncBooks(token); // 記憶したフレーズと、教科書・問題集の記録
     lastSync = new Date(); localStorage.setItem(BOOK + "-progress-synced", String(startedAt));
   } catch (e) {
     unsent ||= before; syncErr = e.message;
@@ -851,6 +862,7 @@ const scheduleSync = kind => {
 };
 onProgressChange(scheduleSync);
 onExplainChange(() => scheduleSync("edit"));
+addEventListener("books-changed", () => scheduleSync("edit"));
 document.addEventListener("visibilitychange", () => {
   // 閉じる・切り替えるときは送り、戻ってきたときはほかの端末の記録を読む
   if (document.visibilityState === "hidden" ? unsent : true) syncNow(false);
@@ -1062,7 +1074,7 @@ $("s-shadow-hide-en").checked = settings.shadowHideEn; $("s-my-voice").checked =
 }
 let lastTab = "range";
 function openSettings(tab = lastTab) {
-  syncSettingsForm(); syncRangeForm(); fillMics(); $("s-version").textContent = APP_VERSION; prepData();
+  syncSettingsForm(); syncRangeForm(); fillMics(); $("s-version").textContent = APP_VERSION; openDataPanel();
   showTab("settings-dialog", tab);
   if (!$("settings-dialog").open) $("settings-dialog").showModal();
 }
@@ -1088,97 +1100,17 @@ $("settings-dialog").addEventListener("change", e => {
   if (!["s-ja-display", "s-bold", "s-test-speak", "s-test-autocheck", "s-shadow-button", "s-shadow-factor", "s-my-voice", "s-shadow-hide-en", "s-openai-key", "s-openai-model", "s-ja-voice", "s-mic"].includes(e.target.id)) player.settingsChanged();
 });
 
-// ---- データ（Google Drive）ダイアログ ----
-const fmtMB = n => (n / 1048576).toFixed(0) + "MB";
-function renderDevice() {
-  renderDataBook();
-  const st = deviceState();
-  if (data?.dev && !st) { $("d-device").textContent = "開発用サーバーの dist / Sounds を使っています（端末には保存していません）。"; return; }
-  if (!st) { $("d-device").textContent = "まだ取り込んでいません。"; return; }
-  const packs = Object.values(st.packs || {});
-  const lv = [...new Set(packs.filter(p => p.kind === "en").map(p => p.level))].sort((a, b) => a - b);
-  const size = packs.reduce((a, p) => a + p.size, 0);
-  $("d-device").textContent = `取り込み済み: ${isQuiz ? `問題 ${data?.sentences.length || 0}` : lv.length ? "レベル " + lv.join("・") : "音声なし"}（音声 ${fmtMB(size)}）／データ作成 ${st.built ? new Date(st.built).toLocaleString("ja-JP") : "-"}`;
-}
-function prepData() {
-  $("d-client").value = localStorage.getItem(CLIENT_KEY) || "";
-  $("d-version").textContent = APP_VERSION;
-  // フォルダを選べない端末（iPhone / iPad）ではアップロード欄を出さない
-  $("d-upload-box").hidden = !("webkitdirectory" in document.createElement("input")) || /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-  renderDevice();
-}
-function openData() { openSettings("data"); }
-$("d-client").addEventListener("change", () => localStorage.setItem(CLIENT_KEY, $("d-client").value.trim()));
-
-let busy = false;
-async function runDrive(action) {
-  if (busy) return;
-  const clientId = $("d-client").value.trim();
-  if (!clientId.endsWith(".apps.googleusercontent.com")) { $("d-status").textContent = "Google の OAuth クライアント ID を入力してください。"; $("d-client").focus(); return; }
-  localStorage.setItem(CLIENT_KEY, clientId);
-  busy = true;
-  for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
-  progressHere(); const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
-  const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
-  try {
-    progress("Google に接続中…");
-    const token = await authorize(clientId);
-    progress(await action(token, progress), 1);
-    syncNow(false);
-  } catch (e) {
-    $("d-status").textContent = e.message;
-    // 接続テストで見られるよう、最後のエラーを覚えておく（直前の進み具合の表示も添える）
-    localStorage.setItem("uew-last-error", JSON.stringify({ at: new Date().toLocaleString("ja-JP"), name: e.name, message: e.message, status: e.status || "" }));
-  } finally {
-    busy = false; bar.hidden = true;
-    $("d-clear").disabled = false; renderRemote();
-    for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el);
-    renderDevice();
+// ---- データの取り込み（画面と操作は data-panel.js。どの本でも同じ形） ----
+const openDataPanel = setupData({
+  version: APP_VERSION, before: () => player.stop(), sync: () => syncNow(false),
+  dev: () => data?.dev ? "開発用サーバーの dist / Sounds を使っています（端末には保存していません）。" : "",
+  describe: packs => { const lv = [...new Set(packs.filter(p => p.kind === "en").map(p => p.level))].sort((a, b) => a - b); return isQuiz ? `問題 ${data?.sentences.length || 0}` : lv.length ? "レベル " + lv.join("・") : "音声なし"; },
+  async loaded() { // 取り込んだデータを読み直す
+    data = setData(await (await (await caches.open(STORE)).match(dataKey)).json());
+    setupFilters(); reload();
   }
-}
-$("d-test").onclick = async () => {
-  if (busy) return;
-  busy = true; $("d-test").disabled = true;
-  const out = $("d-diag"); out.hidden = false; out.textContent = ""; $("d-copy").hidden = true;
-  const log = line => { out.textContent += line + "\n"; out.scrollTop = out.scrollHeight; };
-  const clientId = $("d-client").value.trim();
-  if (clientId) localStorage.setItem(CLIENT_KEY, clientId);
-  try {
-    const last = localStorage.getItem("uew-last-error");
-    if (last) { const e = JSON.parse(last); log(`前回のエラー（${e.at}）: ${e.name} ${e.status} ${e.message}`); }
-    log(`アプリの版: ${APP_VERSION}`);
-    log(`選んだファイル: dist ${picked["a-dist"].length} 件 / Sounds ${picked["a-sounds"].length} 件`);
-    await diagnose(clientId, log, [...picked["a-dist"], ...picked["a-sounds"]]);
-  } catch (e) { log("NG  予期しないエラー：" + e.name + " " + e.message); }
-  finally { busy = false; $("d-test").disabled = false; $("d-copy").hidden = false; }
-};
-$("d-copy").onclick = async () => {
-  try { await navigator.clipboard.writeText($("d-diag").textContent); $("d-copy").textContent = "コピーしました"; }
-  catch { $("d-copy").textContent = "コピーできません（選んでコピーしてください）"; }
-  setTimeout(() => { $("d-copy").textContent = "結果をコピー"; }, 2000);
-};
-$("d-download").onclick = () => runDrive(async (token, progress) => {
-  player.stop();
-  const v = $("d-levels").value;
-  const levels = v ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(v.split("-").map(Number)) : null;
-  const msg = await downloadToDevice(token, progress, levels);
-  setRemote(true);
-  const r = await (await caches.open(STORE)).match(dataKey);
-  data = setData(await r.json());
-  setupFilters(); reload();
-  return msg;
 });
-$("d-upload").onclick = () => runDrive(async (token, progress) => {
-  const msg = await uploadFromPc(token, picked["a-dist"], picked["a-sounds"], progress);
-  setRemote(true); return msg;
-});
-$("d-clear").onclick = async () => {
-  if (!confirm(`この端末に保存した「${BOOK_NAME}」のデータと音声を消します。Google Drive のデータは消えません。よろしいですか？`)) return;
-  player.stop();
-  await clearDevice();
-  location.reload();
-};
+function openData() { openSettings("data"); }
 
 function setupFilters() {
   $("r-category").length = 1;
@@ -1190,18 +1122,13 @@ function setupFilters() {
 (async () => {
   renderControls();
   renderSync();
-  if ("serviceWorker" in navigator) {
-    // 新しい sw.js に替わったら、新しいファイルで画面を一度だけ読み直す（すでに制御されていた場合のみ）
-    const had = !!navigator.serviceWorker.controller;
-    let reloaded = false;
-    navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && !reloaded) { reloaded = true; location.reload(); } });
-    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(r => r.update()).catch(() => {});
-  }
+  registerApp();
   data = await loadData();
-  const again = sessionStorage.getItem(OPEN_DATA); sessionStorage.removeItem(OPEN_DATA);
+  const again = wantsData();
   if (!data) { renderCard(); renderSummary(); if (again) openSettings("data"); return; }
   setupFilters();
   reload();
+  openFromHash();
   if (again) openSettings("data");
 })();
 $("s-reset-plays").onclick = () => {
@@ -1395,16 +1322,7 @@ $("t-undo").onclick = () => {
   $("status").textContent = `直前の ${j.ok ? "○" : "×"} を取り消しました。`;
 };
 
-// ---- 画面（ダイアログ）のタブ：上のタブで中身を切り替える。開くたびに先頭へ ----
-function showTab(id, name) {
-  const d = $(id);
-  for (const b of d.querySelectorAll(".dlg-tabs [data-tab]")) b.setAttribute("aria-selected", String(b.dataset.tab === name));
-  for (const p of d.querySelectorAll("[data-panel]")) p.hidden = p.dataset.panel !== name;
-  d.dataset.tab = name; d.scrollTop = 0;
-  d.dispatchEvent(new CustomEvent("tab", { detail: name }));
-}
-for (const t of document.querySelectorAll("dialog .dlg-tabs")) t.addEventListener("click", e => { const b = e.target.closest("[data-tab]"); if (b) showTab(t.closest("dialog").id, b.dataset.tab); });
-
+setupTabs();
 // 位置バーの下のレベル番号：押すと、そのレベルの最初（範囲内でいちばん早い項目）へ
 $("lv-labels").addEventListener("click", e => {
   const b = e.target.closest("[data-lv-start]"); if (!b) return;
@@ -1496,63 +1414,6 @@ $("m-clear").onclick = async () => {
 };
 music.reload();
 
-// ---- データ：フォルダを選ぶ欄（A の ① と B で同じ形）。dist と Sounds を別々に選ぶ ----
-//   フォルダを選べる端末（PC）は「フォルダを選ぶ」。iPhone・iPad は「ファイルを追加」を何回か押して足していく
-const canPickDir = "webkitdirectory" in document.createElement("input") && !/iPhone|iPad|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
-const SLOT = {
-  dist: { label: "dist フォルダ", accept: ".json,.m4a,application/json,audio/mp4,audio/x-m4a", keep: /\.(json|m4a)$/i,
-    sum: fs => { const { data: d, ja } = classifyFiles(fs); return `data.json ${d ? "あり" : "なし"}・日本語の音声 ${ja.size} 件`; } },
-  sounds: { label: "Sounds フォルダ", accept: ".mp3,audio/mpeg", keep: /\.mp3$/i, sum: fs => `英語の音声 ${classifyFiles(fs).en.size} 件` },
-};
-if (isQuiz) SLOT.dist = { label: `問題データ（${quiz.file}）`, file: true, accept: ".json,application/json", keep: /\.json$/i, sum: fs => classifyFiles(fs).data ? "問題データ あり" : `${quiz.file} ではありません` };
-const picked = { "a-dist": [], "a-sounds": [], "b-dist": [], "b-sounds": [] };
-function renderSlot(el) {
-  const s = SLOT[el.dataset.slot.slice(2)], fs = picked[el.dataset.slot];
-  el.querySelector(".pick-state").textContent = fs.length ? s.sum(fs) : "まだ選んでいません";
-  el.querySelector(".pick-reset").hidden = !fs.length;
-  $("d-l-import").disabled = busy || !classifyFiles(picked["b-dist"]).data || (!isQuiz && !picked["b-sounds"].length); // でる1000問は問題データだけの入れ替えもできる
-  $("d-upload").disabled = busy || !classifyFiles(picked["a-dist"]).data || !picked["a-sounds"].length;
-}
-for (const el of document.querySelectorAll(".pick-slot")) {
-  const s = SLOT[el.dataset.slot.slice(2)];
-  const dir = !s.file && (canPickDir || el.dataset.slot.startsWith("a-")); // A の ① は PC だけで出る
-  el.innerHTML = `<span class="pick-name">${s.label}</span>
-    <label class="btn small file-btn">${s.file ? "ファイルを選ぶ" : dir ? "フォルダを選ぶ" : "ファイルを追加"}<input type="file" ${s.file ? "" : "multiple"} hidden ${dir ? "webkitdirectory" : `accept="${s.accept}"`}></label>
-    <button type="button" class="btn small pick-reset" hidden>選び直す</button>
-    <span class="pick-state hint"></span>`;
-  el.querySelector("input").onchange = e => {
-    const fs = picked[el.dataset.slot];
-    if (dir || s.file) fs.length = 0; // フォルダは選び直し。ファイルは足していく
-    const seen = new Set(fs.map(f => f.name + "/" + f.size));
-    for (const f of e.target.files) if (s.keep.test(f.name) && !seen.has(f.name + "/" + f.size)) fs.push(f);
-    e.target.value = ""; renderSlot(el);
-  };
-  el.querySelector(".pick-reset").onclick = () => { picked[el.dataset.slot].length = 0; renderSlot(el); };
-  renderSlot(el);
-}
-$("d-l-ios").hidden = canPickDir;
-$("d-l-import").onclick = async () => {
-  if (busy) return;
-  busy = true; $("d-l-import").disabled = true;
-  for (const id of ["d-download", "d-upload", "d-clear", "d-check"]) $(id).disabled = true;
-  progressHere(); const bar = $("d-progress"); bar.hidden = false; bar.value = 0;
-  const progress = (text, ratio) => { $("d-status").textContent = text; if (ratio != null) bar.value = ratio; };
-  try {
-    player.stop();
-    const v = $("d-levels").value;
-    const levels = v ? (([a, b]) => Array.from({ length: b - a + 1 }, (_, i) => a + i))(v.split("-").map(Number)) : null;
-    const msg = await importFromFiles([...picked["b-dist"], ...picked["b-sounds"]], progress, levels);
-    const r = await (await caches.open(STORE)).match(dataKey);
-    data = setData(await r.json());
-    setupFilters(); reload();
-    progress(msg, 1);
-  } catch (e) { $("d-status").textContent = e.message; }
-  finally {
-    busy = false; bar.hidden = true;
-    $("d-clear").disabled = false; renderRemote();
-    for (const el of document.querySelectorAll(".pick-slot")) renderSlot(el); renderDevice();
-  }
-};
 // 設定 → 音楽 → 表示：♪ ボタンを出すか（消すと操作の段もしまい、音楽を止める）
 function applyBgmButton() {
   const show = settings.bgmButton !== false;
@@ -1561,22 +1422,3 @@ function applyBgmButton() {
 }
 $("m-show").onchange = e => { settings.bgmButton = e.target.checked; saveSettings(); applyBgmButton(); };
 applyBgmButton();
-// ② Google Drive から取り込む：Drive にデータがあると分かってから押せる（PC から保存したとき・確かめたときに覚える）
-function renderRemote() {
-  const r = remoteInfo();
-  $("d-remote").textContent = !r ? "Google Drive にデータがあるか、まだ確かめていません。" : r.has ? `Google Drive にデータがあります（${r.checked} に確認）。` : `Google Drive にデータがありません（${r.checked} に確認）。先に ① で PC から保存してください。`;
-  $("d-download").disabled = busy || !r?.has;
-  $("d-check").disabled = busy;
-}
-$("d-check").onclick = () => runDrive(async token => (await checkRemote(token)) ? "Google Drive にデータがあります。取り込めます。" : "Google Drive にデータがありません。先に ① で PC から保存してください。");
-renderRemote();
-// 進み具合（バーと文）は、押したボタンのすぐ下に出す（上の欄に出しても見えないため）
-let dataBtn = null;
-$("settings-dialog").addEventListener("click", e => { const b = e.target.closest("[data-panel=data] button"); if (b) dataBtn = b; }, true);
-function progressHere() {
-  const row = dataBtn?.closest(".row"); if (!row) return;
-  row.after($("d-progress"), $("d-status"));
-  requestAnimationFrame(() => $("d-status").scrollIntoView({ block: "nearest", behavior: "smooth" }));
-}
-// 文が変わったら（終わったときの長い文も）見える所までスクロール
-new MutationObserver(() => { if ($("settings-dialog").open) $("d-status").scrollIntoView({ block: "nearest" }); }).observe($("d-status"), { childList: true, characterData: true, subtree: true });
