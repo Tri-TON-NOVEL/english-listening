@@ -119,3 +119,14 @@ dialog.original[open] { display: flex; flex-direction: column; }
   .original .bar { gap: 6px; padding-left: 8px; padding-right: 8px; } .original .bar button { padding: 6px 10px; } .original .bar strong { min-width: 3.6em; } .original .bar .name { visibility: hidden; }
 }
 .has-back #view h2 { scroll-margin-top: 156px; } .has-back #toc { top: 146px; max-height: calc(100dvh - 156px); }
+
+/* ---- 真・英文法大全（ページの画像を読む画面） ---- */
+#view .leaf { margin: 0 0 18px; padding: 0; border-radius: 8px; overflow: hidden; background: var(--surface); }
+#view .leaf button { display: block; width: 100%; aspect-ratio: 1750 / 2550; padding: 0; border: 0; border-radius: 0; background: #fff; color: #1d1d1f; cursor: zoom-in; white-space: normal; } #view .leaf button:has(img) { aspect-ratio: auto; }
+#view .leaf img { display: block; width: 100%; height: auto; } #view .leaf figcaption { text-align: center; margin: 0; padding: 4px; font-size: 14px; border-top: 1px solid var(--line); }
+.box { border: 1px solid currentColor; border-radius: 3px; padding: 0 3px; margin: 0 2px; font-size: .92em; }
+.items { list-style: none; margin: 0; padding: 0; } .items li { border-bottom: 1px solid var(--line); }
+#view .items a { display: grid; grid-template-columns: 4.2em minmax(0, 1fr) auto; gap: 8px; padding: 11px 0; text-decoration: none; color: var(--text); line-height: 1.55; } #view .items a:hover { color: var(--ja); }
+.items .no, .items .pg { color: var(--muted); font-size: 14.5px; white-space: nowrap; }
+.letters { display: flex; flex-wrap: wrap; gap: 6px; } #view .letters button { min-width: 42px; min-height: 42px; padding: 6px 10px; }
+#view .leaf { scroll-margin-top: 110px; } .has-back #view .leaf { scroll-margin-top: 156px; }

@@ -5,7 +5,7 @@
 <script>
 // 前に選んだ本。画面を組み立てる前に決める。教科書・問題集なら、その画面へ移る
 try {
-  const pages = { forest: "forest.html", grammar: "grammar.html", writing: "writing.html" };
+  const pages = { forest: "forest.html", taizen: "taizen.html", grammar: "grammar.html", writing: "writing.html" };
   let b = localStorage.getItem("uew-book");
   // 「戻る」で単語の画面へ戻ってきたときは、移らずに単語の本を開く
   if (pages[b] && performance.getEntriesByType("navigation")[0]?.type === "back_forward") { b = localStorage.getItem("uew-last-word"); localStorage.setItem("uew-book", b || "uew"); }

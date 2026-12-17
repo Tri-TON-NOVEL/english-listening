@@ -43,6 +43,7 @@ const SPEC = {
   deru: () => quizSpec("Deru1000_0001.mp3", "本の音声"),
   goi: () => quizSpec("Goi1000_0001.mp3", "合成音"),
   forest: () => bookSpec([["すべて（約230MB）", null], ["なし（文章だけ）", () => []]]),
+  taizen: () => bookSpec([["すべて（約350MB）", null], ["なし（目次だけ）", () => []]]),
   oni: () => bookSpec([["4冊すべて（約280MB）", null], ["英文法の鬼だけ（約70MB）", parts("grammar")], ["ライティングの鬼だけ（約70MB）", parts("writing")], ["英文法とライティング（約140MB）", parts("grammar", "writing")], ["なし（文章だけ）", () => []]])
 };
 const spec = SPEC[SET]();

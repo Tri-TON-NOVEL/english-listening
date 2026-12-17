@@ -6,6 +6,7 @@ import { setupShell, setSummary, markTab } from "./shell.js";
 import { actButtons, hush } from "./speech.js";
 import { showPhrase } from "./phrases.js";
 import { comparePrompt, freePrompt } from "./ai.js";
+import { taizenFor } from "./taizen-links.js";
 
 const data = (await loadSet("oni"))?.[BOOK];
 const { lessons = [], bank = {}, tags = {}, refs = {}, tagRefs = {}, chapters = [], about = {} } = data || {};
@@ -60,6 +61,12 @@ const sectionsFor = no => (textbook?.chapters || []).flatMap(c => c.sections.map
 const textbookLinks = no => {
   const list = sectionsFor(no);
   return list.length ? h("p", { class: "sub" }, "教科書で読む：", ...list.flatMap((s, i) => [i ? "、" : null, h("a", { href: "forest.html#/" + s.href }, s.short)])) : null;
+};
+// 真・英文法大全の関係する項目。対応は大全のデータに書いてある
+const taizen = await taizenFor(BOOK);
+const taizenLinks = no => {
+  const list = taizen(no);
+  return list.length ? h("p", { class: "sub" }, "大全で読む：", ...list.flatMap((x, i) => [i ? "、" : null, h("a", { href: x.href }, (/^\d/.test(x.id) ? x.id + " " : "") + x.name.replace(/[[\]]/g, ""))])) : null;
 };
 
 const refLink = id => {
@@ -528,7 +535,7 @@ function showLesson(no, index) {
   refresh();
   document.title = lesson.title + "｜" + about.name;
   view.replaceChildren(h("p", { class: "sub" }, "Must " + String(no).padStart(2, "0") + "　" + lesson.kind + "　", originalLink(BOOK, lesson.page, "原本を開く（PDF " + lesson.page + "–" + lesson.end + "）")),
-    h("h1", {}, lesson.title), h("p", {}, lesson.goal), textbookLinks(no) || "", tabs,
+    h("h1", {}, lesson.title), h("p", {}, lesson.goal), textbookLinks(no) || "", taizenLinks(no) || "", tabs,
     h("article", { class: "paper" }, h("h2", { style: "margin-top:0" }, step.name), body),
     h("div", { class: "foot" }, index ? button("戻る", () => go(index - 1)) : h("span"), next), rounds);
 }

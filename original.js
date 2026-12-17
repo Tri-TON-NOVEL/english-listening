@@ -3,7 +3,7 @@
 // 画像は、端末に取り込んだものを使う。data.js の pageBlob を参照
 import { SET, material } from "./book.js";
 import { pageBlob } from "./data.js";
-export function setupOriginal() {
+export function setupOriginal(labelOf = null) { // labelOf(本, 番号): 画面に出すページの名前。画像の番号と印刷されたページが違う本で使う
   const books = Object.fromEntries((material?.parts || []).map(p => [p.id, p]));
   const dialog = document.createElement("dialog");
   dialog.className = "original"; dialog.setAttribute("aria-label", "原本のページ");
@@ -19,7 +19,7 @@ export function setupOriginal() {
   const zoom = on => { sheet.classList.toggle("z1", on); act("zoom").textContent = on ? "縮小" : "拡大"; };
   function show(n) {
     page = Math.min(book.last, Math.max(book.first, n));
-    find("strong").textContent = book.label + page; find(".name").textContent = book.name;
+    find("strong").textContent = labelOf ? labelOf(book.id, page) : book.label + page; find(".name").textContent = book.name;
     error.hidden = true; image.hidden = true;
     load(book, page);
     act("prev").disabled = page === book.first; act("next").disabled = page === book.last;
@@ -31,7 +31,7 @@ export function setupOriginal() {
     if (shownUrl) URL.revokeObjectURL(shownUrl);
     shownUrl = blob ? URL.createObjectURL(blob) : "";
     if (!blob) return fail("このページの原本の画像が、この端末にありません。設定の「データ」から取り込んでください。");
-    image.alt = `${b.name} の ${n} ページ`; image.src = shownUrl; image.hidden = false;
+    image.alt = `${b.name} の ${labelOf ? labelOf(b.id, n) : n + " ページ"}`; image.src = shownUrl; image.hidden = false;
   }
   const fail = text => { image.hidden = true; error.textContent = text; error.hidden = false; };
   function display(id, n) { book = books[id]; zoom(false); if (!dialog.open) dialog.showModal(); show(n); document.documentElement.style.overflow = "hidden"; }

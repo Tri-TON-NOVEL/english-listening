@@ -6,9 +6,11 @@ import { setupShell, setSummary, markTab } from "./shell.js";
 import { setupOriginal } from "./original.js";
 import { actButtons, hush } from "./speech.js";
 import { showPhrase } from "./phrases.js";
+import { taizenFor } from "./taizen-links.js";
 
 const data = await loadSet("forest");
 const { chapters = [], total = 0 } = data || {};
+const taizen = await taizenFor("forest");
 
 const $ = id => document.getElementById(id);
 const view = $("view");
@@ -35,6 +37,8 @@ const block = b => (b.h ? `<h2 id="${b.id}">${ja(b.h)}</h2>` : "")
   + (b.after ? `<p>${ja(b.after)}</p>` : "") + originals(b.orig);
 
 const practice = (name, page, list) => list?.length ? `<h3>${name}</h3><ul>${list.map(([n, t]) => `<li><a href="${page}#/${n}/0">Must ${String(n).padStart(2, "0")}</a>　${ja(t)}</li>`).join("")}</ul>` : "";
+
+const taizenRefs = key => { const list = taizen(key); return list.length ? `<h2>参考書で詳しく読む（真・英文法大全）</h2><ul>${list.map(x => `<li><a href="${x.href}">${esc((/^\d/.test(x.id) ? x.id + " " : "") + x.name.replace(/[[\]]/g, ""))}</a>　<span class="sub">p.${x.page}</span></li>`).join("")}</ul>` : ""; };
 
 // ---------- 読んだ回数 ----------
 const keyOf = (c, s) => c.id + "/" + s.id;
@@ -133,6 +137,7 @@ function section(c, s) {
   document.title = plain(s.title) + "｜読んでわかる英文法";
   view.innerHTML = `<p class="sub"><a href="#/${c.id}">${c.name}</a>　${ja(s.short)}</p><h1>${ja(s.title)}</h1><p class="answer">${ja(s.answer)}</p>${s.body.map(block).join("")}
     <div id="readBox" class="readBox"></div><div class="refs">${s.must || s.write ? "<h2>問題で練習する</h2>" : ""}${practice("英文法の鬼100則", "grammar.html", s.must)}${practice("英語ライティングの鬼100則", "writing.html", s.write)}
+    ${taizenRefs(keyOf(c, s))}
     <h2>原本で確かめる（総合英語Forest 6th）</h2>${originals([...new Set([...s.pages, ...s.body.flatMap(b => b.orig || [])])].sort((a, b) => a - b))}</div>
     <div class="foot">${prev ? `<a href="${url(prev.c, prev.s.id)}">‹ ${name(prev)}</a>` : ""}${next ? `<a href="${url(next.c, next.s.id)}">${name(next)} ›</a>` : ""}</div>`;
 }
