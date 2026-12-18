@@ -181,3 +181,14 @@ details.answer-box[open] > summary { border-bottom: 1px solid var(--line); margi
 .player[hidden] { display: none; } .player strong { font-size: 14.5px; flex: 1 1 100%; }
 .player button, .player select { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 13px; font-size: 14px; }
 body.has-player { padding-bottom: 110px; }
+/* 英文法の鬼1000問（oniq.js）：4択・下線部の誤り指摘・並べ替え */
+#view .oniq p.stem { font-family: Georgia, "Times New Roman", serif; font-size: 18px; line-height: 1.9; margin: 8px 0; }
+#view .oniq .option .en { font-family: Georgia, "Times New Roman", serif; font-size: 17px; }
+#view .oniq .option:disabled { opacity: 1; cursor: default; }
+#view .oniq button.under { display: inline; min-height: 0; padding: 0 3px; margin: 0 1px; border: 0; border-bottom: 2px solid var(--accent); border-radius: 3px; background: none; color: inherit; font: inherit; cursor: pointer; }
+#view .oniq button.under sup { color: var(--ja); font-family: system-ui, sans-serif; font-size: 11px; margin-right: 2px; }
+#view .oniq button.under:disabled { cursor: default; } #view .oniq button.under.good { background: var(--goodpale); border-color: var(--good); } #view .oniq button.under.bad { background: var(--badpale); border-color: var(--bad); }
+#view .oniq .explain { border-left: 3px solid var(--accent); padding: 2px 0 2px 14px; margin: 10px 0; }
+#view .oniq .explain p { margin: 6px 0; line-height: 1.75; } #view .oniq .explain p.answer { font-size: 17px; } #view .oniq .explain .fig { font-size: 14.5px; }
+#view .oniq p.ja { color: var(--ja); }
+#view .oniq .option.good { background: var(--goodpale); border-color: var(--good); } #view .oniq .option.bad { background: var(--badpale); border-color: var(--bad); }

@@ -44,7 +44,7 @@ const SPEC = {
   goi: () => quizSpec("Goi1000_0001.mp3", "合成音"),
   forest: () => bookSpec([["すべて（約230MB）", null], ["なし（文章だけ）", () => []]]),
   taizen: () => bookSpec([["すべて（約350MB）", null], ["なし（目次だけ）", () => []]]),
-  oni: () => bookSpec([["4冊すべて（リスニングの音声も。約390MB）", null], ["英文法の鬼だけ（約70MB）", parts("grammar")], ["ライティングの鬼だけ（約70MB）", parts("writing")], ["英熟語の鬼だけ（約70MB）", parts("idioms")], ["リスニングの鬼だけ（音声も。約180MB）", parts("listening", "ltrack")], ["英文法とライティング（約140MB）", parts("grammar", "writing")], ["英文法・ライティング・英熟語（約210MB）", parts("grammar", "writing", "idioms")], ["4冊の原本（音声なし。約280MB）", parts("grammar", "writing", "idioms", "listening")], ["なし（文章だけ）", () => []]])
+  oni: () => bookSpec([["5冊すべて（リスニングの音声も。約540MB）", null], ["英文法の鬼だけ（約70MB）", parts("grammar")], ["ライティングの鬼だけ（約70MB）", parts("writing")], ["英熟語の鬼だけ（約70MB）", parts("idioms")], ["1000問だけ（約150MB）", parts("oniq")], ["英文法の鬼と1000問（約220MB）", parts("grammar", "oniq")], ["リスニングの鬼だけ（音声も。約180MB）", parts("listening", "ltrack")], ["英文法とライティング（約140MB）", parts("grammar", "writing")], ["英文法・ライティング・英熟語（約210MB）", parts("grammar", "writing", "idioms")], ["5冊の原本（音声なし。約430MB）", parts("grammar", "writing", "idioms", "listening", "oniq")], ["なし（文章だけ）", () => []]])
 };
 const spec = SPEC[SET]();
 const picked = { a: {}, b: {} };

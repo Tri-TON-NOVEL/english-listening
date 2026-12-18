@@ -17,10 +17,11 @@ const QUIZ = {
 export const SETS = {
   forest: { name: "総合英語Forest 6th", books: ["forest"], file: "forest.json", folder: "forest", store: "forest-book-v1", base: "./_forest/", drive: "f6k-",
     parts: [{ id: "forest", name: "総合英語Forest 6th", first: 17, last: 640, label: "p." }] },
-  oni: { name: "鬼シリーズ", books: ["grammar", "writing", "idioms", "listening"], need: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
+  oni: { name: "鬼シリーズ", books: ["grammar", "writing", "idioms", "listening", "oniq"], need: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
     parts: [{ id: "grammar", name: "英文法の鬼100則", first: 1, last: 440, label: "PDF " }, { id: "idioms", name: "英熟語の鬼100則", first: 1, last: 438, label: "PDF " },
       { id: "listening", name: "英語リスニングの鬼100則", first: 1, last: 438, label: "PDF " }, { id: "writing", name: "英語ライティングの鬼100則", first: 1, last: 446, label: "PDF " },
-      { id: "ltrack", name: "英語リスニングの鬼100則の音声", first: 1, last: 228, label: "音声 ", ext: "mp3" }] }, // 音声は最後に足す（前の組の番号を変えないため）
+      { id: "ltrack", name: "英語リスニングの鬼100則の音声", first: 1, last: 228, label: "音声 ", ext: "mp3" },
+      { id: "oniq", name: "英文法の鬼1000問", first: 1, last: 639, label: "p." }] }, // 組は後ろに足していく（前の組の番号を変えないため）
   taizen: { name: "真・英文法大全", books: ["taizen"], file: "taizen.json", folder: "taizen", store: "taizen-book-v1", base: "./_taizen/", drive: "t1k-", // 画像の番号は PDF のページ。印刷されたページとの対応は taizen.json の printed
     parts: [{ id: "taizen", name: "真・英文法大全", first: 1, last: 904, label: "PDF " }] }
 };
@@ -37,7 +38,8 @@ export const BOOKS = {
   grammar: { name: "英文法の鬼100則", page: "grammar.html", set: "oni" },
   idioms: { name: "英熟語の鬼100則", page: "idioms.html", set: "oni" },
   listening: { name: "英語リスニングの鬼100則", page: "listening.html", set: "oni" },
-  writing: { name: "英語ライティングの鬼100則", page: "writing.html", set: "oni" }
+  writing: { name: "英語ライティングの鬼100則", page: "writing.html", set: "oni" },
+  oniq: { name: "英文法の鬼1000問", page: "oniq.html", set: "oni" }
 };
 const picked = document.documentElement.dataset.book;
 export const BOOK = BOOKS[picked] ? picked : "uew";
@@ -48,7 +50,7 @@ export const QUIZ_BOOKS = QUIZ;
 export const isQuiz = !!quiz;
 export const BOOK_NAME = BOOKS[BOOK].name;
 // 「取り込むデータ」の名前（まとまりごと）
-export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング・英熟語・リスニング）" };
+export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング・英熟語・リスニング・1000問）" };
 export const DATASET_NAME = DATASETS[SET];
 // 選んだファイルの名前から、どの本のデータかを見分ける（違う本のものを選んだときに知らせる）
 export function guessSet(files) {
