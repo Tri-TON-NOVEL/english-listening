@@ -1,5 +1,5 @@
 // 原本のページを、今の画面の上に重ねて表示する（教科書と問題集で共通。見た目は original.css）。
-// 開くときに履歴を1つ足すので、「本文に戻る」でも端末の「戻る」でも、読んでいた位置のまま本文に戻れる。
+// 開くときに履歴を1つ足すので、左上の「‹ 戻る」でも端末の「戻る」でも、読んでいた位置のまま本文に戻れる。
 // 画像は、端末に取り込んだものを使う。data.js の pageBlob を参照
 import { SET, material } from "./book.js";
 import { pageBlob } from "./data.js";
@@ -7,9 +7,9 @@ export function setupOriginal(labelOf = null) { // labelOf(本, 番号): 画面�
   const books = Object.fromEntries((material?.parts || []).map(p => [p.id, p]));
   const dialog = document.createElement("dialog");
   dialog.className = "original"; dialog.setAttribute("aria-label", "原本のページ");
-  dialog.innerHTML = `<div class="bar">
+  dialog.innerHTML = `<div class="bar"><button type="button" data-act="close">‹ 戻る</button>
     <button type="button" data-act="prev" aria-label="前のページ">‹</button><strong aria-live="polite"></strong><button type="button" data-act="next" aria-label="次のページ">›</button>
-    <button type="button" data-act="zoom">拡大</button><span class="name"></span><button type="button" data-act="close">本文に戻る</button>
+    <button type="button" data-act="zoom">拡大</button><span class="name"></span>
   </div><div class="sheet" tabindex="0"><img alt=""><p hidden></p></div>`;
   document.body.append(dialog);
   const find = q => dialog.querySelector(q), act = name => find(`[data-act=${name}]`);

@@ -1,4 +1,5 @@
-// 「戻る」：ほかの本や、記憶したフレーズの場所へ移ったとき、上の2段目の左端に小さな「戻る」ボタンを出して、移る前の場所へ戻れるようにする。
+// 「戻る」：リンクで同じ本のほかの項目（Must 12 など）や、ほかの本・記憶したフレーズの場所へ移ったとき、上の2段目の左端に「‹ 戻る」を出して、1つ前の場所へ順にたどって戻れるようにする。
+// 左上のリストで本を替えたら、たどってきた場所は忘れる。原本は original.js の「‹ 戻る」で戻る。
 // 移る前の場所は、このタブを閉じるまで覚えておく（新しいものが最後）。1件の形: { book, hash, label, y, fields }
 //   y: 画面の位置　fields: 入力途中の文字
 "use strict";
@@ -57,10 +58,14 @@ bar.onclick = () => {
 export function setupBack(now) {
   where = now;
   document.querySelector(".subbar").prepend(bar);
-  // ほかの本への普通のリンク（教科書で読む・Must 12 など）
+  // リンクで移るとき（同じ本の Must 12 など・ほかの本の「教科書で読む」など）は、移る前の場所を覚える
   document.addEventListener("click", e => {
     const a = e.target.closest?.("a[href]");
     if (!a || a.target === "_blank" || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    if (a.pathname === location.pathname && a.hash) { // 同じ本の中。目次から開くときと、前後の項目へ進むときは覚えない
+      if (clean(location.hash) && clean(a.hash) !== clean(location.hash) && !a.closest(".foot, #toc")) leaveFor({ book: BOOK, hash: a.hash });
+      return;
+    }
     const id = Object.keys(BOOKS).find(k => k !== BOOK && BOOKS[k].set && new URL(BOOKS[k].page, location.href).pathname === a.pathname);
     if (!id) return;
     if (isBusy()) { e.preventDefault(); return tell(BUSY_TEXT); }
@@ -74,5 +79,5 @@ export function setupBack(now) {
   addEventListener("pageshow", e => { if (e.persisted) { cameBack(); arrive(); } });
   draw(); arrive(); // 画面が開き終わったあとに動くこともあるので、pageshow を待たない
 }
-// 左上のリストで本を替えるとき。目次を開いているだけなら覚えない
-export const leaveByList = id => { const at = where(); if (at && (!material || clean(at.hash))) leaveFor({ book: id, hash: "" }); };
+// 左上のリストで本を替えるときは、たどってきた場所を忘れる（そこから新しく始める）
+export const leaveByList = () => write([]);

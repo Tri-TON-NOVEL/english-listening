@@ -379,7 +379,7 @@ html:not([data-book="uew"]) .tabs button:not([data-mode]) { display: inline-bloc
 html:not([data-book="uew"]) .book-select { max-width: 13em; }
 @media (max-width: 420px) { .book-page .tabs { flex: none; gap: 0; } .book-page .tabs button { padding: 6px 9px; font-size: 14px; } .book-page .book-select { flex: 1 1 auto; padding: 5px 4px 5px 8px; font-size: 13px; } }
 /* ---- 元の場所へ戻る ---- */
-.subbar .back-go { flex: none; }
+.subbar .back-go { flex: none; background: var(--accent); border-color: var(--accent); color: #fff; }  /* 原本の「‹ 戻る」と同じ色 */
 .subbar .back-go[hidden] { display: none; }
 .top .icon { white-space: nowrap; flex: none; } .top .book-select { min-width: 0; flex: 0 1 auto; }
 
