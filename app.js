@@ -16,6 +16,7 @@ import { judgeSentence, judgeWord, tokens } from "./judge.js";
 import { explainSentence, webPrompt, hasOpenAI, OPENAI_KEY, OPENAI_MODEL, DEFAULT_MODEL } from "./openai.js";
 import { getExplain, putExplain, allExplain, mergeExplain, applyExplain, onExplainChange } from "./explain.js";
 import { Music, addTracks, listTracks, removeTrack, clearTracks } from "./music.js";
+import { taizenIndex } from "./taizen-links.js";
 
 const $ = id => document.getElementById(id);
 // 再生の操作のアイコン（iPhone・iPad では ⏮ ⏭ ⏸ の文字が灰色の絵文字になるので、自前の絵にして色をそろえる）
@@ -156,6 +157,13 @@ function renderSentence(s) {
     ${sentenceDetail(s)}`;
 }
 
+// 真・英文法大全のさくいんで、この問題の正解に関係する語句（大全を取り込んでいなければ出さない）
+let taizen = null;
+if (isQuiz) taizenIndex().then(x => { taizen = x; if (x && exOpen) renderCard(); }).catch(() => {});
+function taizenTerms(s) {
+  const list = taizen?.forQuiz(s) || [];
+  return list.length ? `<h3>真・英文法大全のさくいん</h3><ul class="book-note taizen-terms">${list.map(e => `<li><b>${esc(e.t)}</b>　${taizen.pageLinks(e).map(l => `<a href="${l.href}">p.${l.page}</a>`).join(" ")}</li>`).join("")}</ul>` : "";
+}
 // 例文の「文の構造の解説」部分（単語・フレーズ・解説）。学習とテストで共通
 function sentenceDetail(s) {
   const words = s.words.map(no => data.wordByNo.get(no)).filter(Boolean);
@@ -171,6 +179,7 @@ function sentenceDetail(s) {
       <h3>本の解説</h3><p class="book-note">${s.quiz.explanation ? esc(s.quiz.explanation) : `<span class="hint">この問題の解説はデータに入っていません（下の「ChatGPT に聞く」で作れます）。</span>`}</p>
       ${s.quiz.notes ? `<h3>TEX's notes</h3><p class="book-note">${esc(s.quiz.notes)}</p>` : ""}
       ${s.quiz.vocab ? `<h3>注（語句）</h3><p class="book-note">${esc(s.quiz.vocab)}</p>` : ""}
+      ${taizenTerms(s)}
     </div>` : "") : exOpen || (showJa && always) ? `
     <div class="sub">
       <h3>この例文の単語</h3>

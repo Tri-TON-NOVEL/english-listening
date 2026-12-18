@@ -3,7 +3,7 @@
 import { loadSet, pageBlob } from "./data.js";
 import { setupOriginal } from "./original.js";
 import { setupShell, setSummary, markTab } from "./shell.js";
-import { itemsOf } from "./taizen-links.js";
+import { itemsOf, taizenIndex } from "./taizen-links.js";
 import { $, esc } from "./ui.js";
 
 const data = await loadSet("taizen");
@@ -17,6 +17,7 @@ const num = id => /^\d/.test(id) && !id.endsWith("-0") ? id : "";              /
 const full = x => (num(x.id) ? x.id + " " : "") + plain(x.name);
 const chapterName = c => (/^\d/.test(c.id) ? `Chapter ${c.id}　` : "") + c.name;
 const pageName = n => printed[n] ? "p." + printed[n] : "番号なし";
+const index = await taizenIndex();
 const openOriginal = setupOriginal((id, n) => pageName(n));
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch { /* 覚えられなくても読める */ } } };
 
@@ -56,9 +57,11 @@ async function related(item) {
 
 // ---------- 画面 ----------
 const row = x => `<li><a href="${url(x.id)}"><span class="no">${num(x.id)}</span><span>${name(x.name)}</span><span class="pg">p.${x.page}</span></a></li>`;
-const searchBox = `<label for="q"><b>項目の名前・ページ番号から探す</b></label>
-  <input id="q" class="search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：仮定法、used to、823"><ul class="hits" id="hits" aria-live="polite"></ul>`;
+const searchBox = `<label for="q"><b>項目の名前・さくいんの語句・ページ番号から探す</b></label>
+  <input id="q" class="search" type="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="例：仮定法、used to、provided、823"><ul class="hits" id="hits" aria-live="polite"></ul>`;
 const norm = s => s.normalize("NFKC").toLowerCase().replace(/[〜~～…]/g, "");
+// さくいんの語句 1 つ。ページを押すと、そのページを含む項目を開く
+const termRow = e => `<li class="term"><b>${e.u ? `<span class="sub">${esc(e.u)} ›</span> ` : ""}${esc(e.t)}</b><span>${index.pageLinks(e).map(l => `<a href="${l.href.replace("taizen.html", "")}" title="${l.item ? esc(full(l.item)) : ""}">p.${l.page}</a>`).join(" ")}</span></li>`;
 function setupSearch() {
   const q = $("q"), hits = $("hits");
   const run = () => {
@@ -66,9 +69,11 @@ function setupSearch() {
     sessionStorage.setItem("taizen-q", q.value);
     const n = no ? printed.indexOf(+no[1]) : -1;
     const found = words.length && !no ? items.filter(x => { const t = norm([x.id, plain(x.name), plain(x.section.name), x.chapter.name].join(" ")); return words.every(w => t.includes(w)); }) : [];
+    const terms = words.length && !no && index ? index.search(text) : [];
     hits.innerHTML = (n > 0 ? `<li><button type="button" data-open="${n}">p.${+no[1]} を開く</button></li>` : "")
       + found.map(x => `<li><a href="${url(x.id)}">${num(x.id)} ${name(x.name)}<span>${esc(chapterName(x.chapter))}　p.${x.page}</span></a></li>`).join("")
-      || (no ? '<li class="sub">このページはありません（白紙のページは入っていません）。</li>' : words.length ? '<li class="sub">目次の中には見つかりません。「さくいん」で探すか、別の言い方で試してください。</li>' : "");
+      + (terms.length ? `<li class="sub">さくいん（${terms.length} 件${terms.length > 40 ? "。先頭の 40 件" : ""}）</li>` + terms.slice(0, 40).map(termRow).join("") : "")
+      || (no ? '<li class="sub">このページはありません（白紙のページは入っていません）。</li>' : words.length ? '<li class="sub">目次にもさくいんにも見つかりません。別の言い方で試してください。</li>' : "");
   };
   q.value = sessionStorage.getItem("taizen-q") || ""; q.addEventListener("input", run); run();
 }
@@ -86,18 +91,20 @@ function chapterPage(c) {
     ${c.sections.map(s => `${s.name ? `<h2>${s.id}　${name(s.name)}</h2>` : ""}<ol class="items">${s.items.map(row).join("")}</ol>`).join("")}
     <div class="foot">${prev ? `<a href="${url(prev.id)}">‹ ${esc(chapterName(prev))}</a>` : ""}${next ? `<a href="${url(next.id)}">${esc(chapterName(next))} ›</a>` : ""}</div>`;
 }
-function itemPage(x) {
+function itemPage(x, page) { // page: さくいんから来たときの印刷ページ。そのページを目立たせて、そこまで動かす
   document.title = full(x) + "｜" + NAME;
   const at = items.findIndex(i => i.id === x.id), prev = items[at - 1], next = items[at + 1];
   view.innerHTML = `<p class="sub"><a href="${url(x.chapter.id)}">${esc(chapterName(x.chapter))}</a>${x.section.name ? "　" + name(x.section.name) : ""}</p><h1>${name(full(x))}</h1>
     ${sheets(x.from, x.to)}<div class="refs" id="related" data-id="${x.id}" hidden></div>
     <div class="foot">${prev ? `<a href="${url(prev.id)}">‹ ${name(full(prev))}</a>` : ""}${next ? `<a href="${url(next.id)}">${name(full(next))} ›</a>` : ""}</div>`;
   loadSheets(); related(x); store.set(LAST, x.id);
+  const leaf = page && $("leaf-" + printed.indexOf(page));
+  if (leaf) { leaf.classList.add("here"); requestAnimationFrame(() => leaf.scrollIntoView()); }
 }
 function indexPage() {
   document.title = "さくいん｜" + NAME;
   const [ja, en] = ["B-9", "B-10"].map(id => items.find(x => x.id === id));
-  view.innerHTML = `<h1>さくいん</h1><p>載っているページの番号が分かったら、下の欄に入れると開けます。</p>${searchBox}
+  view.innerHTML = `<h1>さくいん</h1><p>語句を入れると、さくいんから載っているページを探せます。下には原本のさくいんのページもあります。</p>${searchBox}
     <p class="letters"><button type="button" data-to="${ja.from}">日本語</button>${letters.map(l => `<button type="button" data-to="${l.at}">${l.letter}</button>`).join("")}</p>
     ${sheets(ja.from, en.to)}<p><button type="button" data-to="top">番号を入れる欄へ戻る</button></p>`;
   setupSearch(); loadSheets();
@@ -125,13 +132,13 @@ $("toc").addEventListener("click", e => {
 
 let first = true;
 function route() {
-  const id = location.hash.split("/")[1] || "";
+  const [, id = "", at] = location.hash.split("/");
   clearSheets();
   current = items.find(x => x.id === id) || null; chapter = current?.chapter || chapters.find(c => c.id === id) || null;
-  if (current) itemPage(current); else if (chapter) chapterPage(chapter); else if (id === "index") indexPage(); else home();
+  if (current) itemPage(current, +at); else if (chapter) chapterPage(chapter); else if (id === "index") indexPage(); else home();
   drawToc(); markTab(id === "index" ? 1 : 0);
   setSummary(current ? full(current) : chapter ? chapterName(chapter) : id === "index" ? "さくいん" : `${chapters.filter(c => /^\d/.test(c.id)).length}章・${items.filter(x => num(x.id)).length}項目`);
-  scrollTo(0, 0);
+  if (!(current && at)) scrollTo(0, 0);
   if (!first) view.focus({ preventScroll: true });
   first = false;
 }
