@@ -2,7 +2,7 @@
 "use strict";
 import { BOOK, BOOKS, BOOK_KEY } from "./book.js";
 
-export const APP_VERSION = "v90"; // sw.js の CACHE の番号と合わせる
+export const APP_VERSION = "v91"; // sw.js の CACHE の番号と合わせる
 export const $ = id => document.getElementById(id);
 export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 

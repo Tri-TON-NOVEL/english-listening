@@ -3,7 +3,7 @@
 // 開発: 端末に無ければ開発用サーバー（tools/serve.ps1）の dist/ と Sounds/ から読む
 "use strict";
 
-import { quiz, isQuiz, quizData, material, SETS, pageFile } from "./book.js";
+import { quiz, isQuiz, quizData, quizList, QUIZ_BOOKS, material, SETS, pageFile } from "./book.js";
 
 const isDev = /^(localhost|127\.0\.0\.1)$/.test(location.hostname); // 開発用サーバーのときだけ dist/ Sounds/ books-data/ を見る
 const keyBase = path => new URL(isDev ? path.replace("./", "../app/") : path, location.href).href; // 開発用サーバーでは、app/ で取り込んだデータも使えるように同じキーにする
@@ -23,6 +23,13 @@ const fromServer = async (set, file) => { // 開発用サーバーのときだ�
 // まとまりの文章（無ければ null）。別の本からも読む（問題集から教科書の節へのリンクなど）
 export async function loadSet(set) {
   for (const r of [await fromDevice(set, "data.json"), await fromServer(set, SETS[set].file)]) if (r) try { return await r.json(); } catch {}
+  return null;
+}
+// 問題集（deru・goi）の問題を、別の本の画面から読む。取り込んでいなければ null
+export async function loadQuizBook(book) {
+  const q = QUIZ_BOOKS[book];
+  try { const r = await (await caches.open(q.store)).match(keyBase(q.base) + "data.json"); if (r) return quizList(await r.json()); } catch {}
+  if (isDev) try { const r = await fetch(`../${book}/${q.file}`, { cache: "no-store" }); if (r.ok && /json/.test(r.headers.get("content-type") || "")) return quizList(await r.json()); } catch {} // 開発用サーバーのときだけ
   return null;
 }
 // 原本の1ページ（無ければ null）

@@ -9,17 +9,18 @@ export async function taizenFor(book) {
 }
 
 // ---------- さくいん（巻末の索引。語句 → 印刷ページ） ----------
-// 戻り値 { search(文字), forQuiz(問題), pageLinks(語句) }。大全を取り込んでいなければ null
+// 戻り値 { search(文字), forQuiz(問題), forText(文), pageLinks(語句) }。大全を取り込んでいなければ null
 const normText = s => s.normalize("NFKC").toLowerCase().replace(/[〜~…]/g, " ").replace(/\s+/g, " ").trim();
 const GAP = "(?:\\S+ ){0,3}", SOME = "(?:\\S+ ){0,2}";
 const FORMS = { be: "(?:be|is|are|was|were|been|being|am)", "one's": "(?:my|your|his|her|its|our|their|one's)", oneself: "(?:myself|yourself|himself|herself|itself|ourselves|yourselves|themselves|oneself)" };
 const WEAK = new Set(["be", "is", "are", "was", "were", "am", "been", "being"]); // これだけでは手がかりにならない語
 const PLAIN = new Set("for to of in on at by with from it so that the a an as than more less most and or not this there".split(" ")); // 間を空けた言い回しが、これらの語だけなら当てない（for 人 to 〜 など。広く当たりすぎる）
+const COMMON = new Set("i you me he she we they my your his her our their have has had do does did get go make take who what which one like".split(" ")); // 1語だけの索引の語句なら、文章に出ても手がかりにしない
 const esc = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 // 索引の語句を、英文に当てる形にする。人・名詞・A・〜 などは「何語か入る」。literal は、そのまま書いてある英単語
 function pattern(term) {
   const parts = [], literal = [];
-  const t = term.replace(/\{[^}]*\}/g, " {} ").replace(/\[(?:because|[^\]]* )[^\]]*\]/g, " ~ ").replace(/[〜~…]|\.\.\./g, " ~ ").replace(/[぀-ヿ一-鿿]+/g, " ~ ").replace(/[＋+,?!()（）]/g, " ");
+  const t = term.replace(/\{[^}]*\}/g, " {} ").replace(/\[(?:because|[^\]]* )[^\]]*\]/g, " ~ ").replace(/[〜~…]|\.\.\./g, " ~ ").replace(/[぀-ヿ一-鿿]+/g, " ~ ").replace(/[＋+,?!()（）]/g, " ").replace(/(^|\s)\.(?=\s|$)/g, " "); // 「〜 .」のように1つだけ離れた点は、文の終わりの印
   for (const w of t.split(/\s+/).filter(Boolean)) {
     if (w === "{}") parts.push(SOME);
     else if (w === "~" || /^(A|B|C|X|S|V|O|OC|SV|VS|sv|s|vs|V₁|V₂)\.?$/.test(w)) parts.push(GAP);
@@ -62,5 +63,20 @@ export async function taizenIndex() {
     const same = data.index.en.filter(e => { if (/[〜~…]|[\u3040-\u9fff]/.test(e.t)) return false; const t = normText(e.t); return t === answer || (point && t === point); });
     return [...new Set([...phrase, ...same])].slice(0, 3);
   };
-  return { search, forQuiz, pageLinks };
+  // 教科書の節・鬼100則の項目の題名などに出てくる索引の語句（日本語の文法用語と、英語の言い回し）。長いものを先に、最大 max 個
+  const bare = s => s.normalize("NFKC").replace(/[〜~…\s]/g, "");
+  // ja: 日本語の用語を探す文　en: 英語の言い回しを探す文（題名の例文まで見ると、you・did などが当たりすぎるので分ける）
+  const forText = ({ ja: jaText, en: enText = jaText }, max = 6) => {
+    const ja = bare(jaText), en = " " + normText(enText).replace(/[^\w' -]+/g, " ").replace(/\s+/g, " ") + " ";
+    pats ??= data.index.en.map(e => ({ e, p: pattern(e.t) })).filter(x => x.p);
+    const hits = [
+      ...data.index.ja.filter(e => { const t = bare(e.t); return t.length >= 2 && /[\u3040-\u9fff]/.test(t) && (t.length > 2 ? ja.includes(t) : new RegExp(`(?<![\\u4e00-\\u9fff])${t}(?![\\u4e00-\\u9fff])`).test(ja)); }),
+      ...pats.filter(({ e, p }) => !p.loose && !/^[A-Z] /.test(e.t) && (p.literal.length > 1 || (!COMMON.has(p.literal[0]) && normText(e.t) === p.literal[0])) && p.literal.some(w => !WEAK.has(w) && !PLAIN.has(w)) && p.re.test(en)).map(x => x.e)
+    ];
+    const seen = new Set(), keys = hits.map(e => bare(e.t).toLowerCase());
+    return hits.filter((e, i) => !keys.some(k => k !== keys[i] && k.includes(keys[i])))   // 長い語句の一部（「仮定法過去」の中の「仮定法」など）は出さない
+      .filter(e => { const k = bare(e.t).toLowerCase(); return !seen.has(k) && seen.add(k); })
+      .sort((a, b) => bare(b.t).length - bare(a.t).length).slice(0, max);
+  };
+  return { search, forQuiz, forText, pageLinks };
 }

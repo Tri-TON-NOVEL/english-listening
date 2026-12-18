@@ -38,6 +38,7 @@ export const BOOK = BOOKS[picked] ? picked : "uew";
 export const SET = BOOKS[BOOK].set;
 export const material = SETS[SET] || null;   // 教科書・鬼シリーズのとき
 export const quiz = QUIZ[BOOK] || null;
+export const QUIZ_BOOKS = QUIZ;
 export const isQuiz = !!quiz;
 export const BOOK_NAME = BOOKS[BOOK].name;
 // 「取り込むデータ」の名前（まとまりごと）
@@ -102,6 +103,9 @@ export function readQuestions(json, built) {
   return { questions, built };
 }
 
+// 別の本の画面から問題を見るときの形（音声などは付けない）。key は学習の記録のキー
+export const quizList = json => (Array.isArray(json) ? json : json?.questions || []).filter(q => Number.isInteger(q.bookNo) && BLANK.test(q.stem || "") && q.choices?.[q.answer])
+  .map(q => ({ no: q.bookNo, id: pad(q.bookNo), key: "s" + pad(q.bookNo), en: q.stem.replace(BLANK, () => q.choices[q.answer]), quiz: { ...q, parts: q.stem.split(BLANK) } }));
 // 保存した形 → 画面で使う形（1問＝例文1つ。en は正解を入れた英文）
 export function quizData({ questions, built }) {
   return {
