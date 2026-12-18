@@ -5,7 +5,7 @@
 import { syncBooksFile } from "./drive.js";
 
 const BASE = "books-synced-v1";
-const KEYS = ["grammar-book-reads-v1", "grammar-lab-v1", "writing-lab-v1", "idioms-lab-v1", "phrases-v1"];
+const KEYS = ["grammar-book-reads-v1", "grammar-lab-v1", "writing-lab-v1", "idioms-lab-v1", "listening-lab-v1", "phrases-v1"];
 const read = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
 // 記憶したフレーズは並び（配列）なので、1件ずつ比べられるよう id を名前にした形に直す
 const current = () => Object.fromEntries(KEYS.map(k => { const v = read(k); return [k, Array.isArray(v) ? Object.fromEntries(v.map(p => [p.id, p])) : v || {}]; }));

@@ -17,9 +17,10 @@ const PREFIX = material ? material.drive : quiz ? quiz.drive : "uew-";
 const MANIFEST = PREFIX + "manifest.json";   // 小さな目印ファイル（本体の manifest の場所だけを書く）
 const STATE_KEY = SET + "-book-state";
 const DATA_NAME = material ? "文章のデータ" : isQuiz ? "問題データ" : "単語データ";
-const MEDIA = material ? "原本の画像" : "音声";      // 文章のほかに取り込むもの
+const MEDIA = material ? (material.parts.some(p => p.ext) ? "原本の画像と音声" : "原本の画像") : "音声";      // 文章のほかに取り込むもの
 const KINDS = material ? ["page"] : ["en", "ja"];
 const TYPE = { en: "audio/mpeg", ja: "audio/mp4", page: "image/jpeg" };
+const typeOf = (kind, name) => kind === "page" && /\.mp3$/i.test(name) ? "audio/mpeg" : TYPE[kind]; // 教科書・鬼シリーズの組には、本の音声（mp3）も入る
 const levelList = level => [...new Set(KINDS.flatMap(k => [...level[k].values()]))].sort((a, b) => a - b);
 const packName = p => material ? pageLevelName(p.level) : isQuiz ? lvName(p.level) : `${lvName(p.level)} ${p.kind === "en" ? "英語" : "日本語"}`;
 const countsOf = d => SET === "forest" ? { chapters: d.chapters.length } : SET === "taizen" ? { lessons: d.parts.flatMap(p => p.chapters.flatMap(c => c.sections.flatMap(s => s.items))).length } : material ? { lessons: material.books.reduce((n, b) => n + (d[b]?.lessons?.length || 0), 0) } : isQuiz ? { questions: d.questions.length } : { words: d.words.length, sentences: d.sentences.length };
@@ -457,9 +458,8 @@ export async function downloadToDevice(token, progress, levels = null) {
     n++;
     const label = `${MEDIA}をダウンロード中 ${n}/${todo.length}（${packName(p)}）`;
     const buf = await getPieces(token, p.pieces, (off, msg) => progress(msg ? `${msg}（${label}）` : `${label}  ${mb(got + off)} / ${mb(total)}`, (got + off) / total));
-    const type = TYPE[p.kind];
     for (const [name, o, size] of p.files) {
-      await cache.put(audioKey(name, p.kind), new Response(new Blob([buf.subarray(o, o + size)], { type }), { headers: { "Content-Type": type } }));
+      await cache.put(audioKey(name, p.kind), new Response(new Blob([buf.subarray(o, o + size)], { type: typeOf(p.kind, name) }), { headers: { "Content-Type": typeOf(p.kind, name) } }));
     }
     got += p.size;
     state.packs[p.name] = { sig: p.sig, level: p.level, kind: p.kind, size: p.size, n: p.files.length };
@@ -651,11 +651,11 @@ export async function importFromFiles(files, progress, levels = null) {
   const total = groups.reduce((a, g) => a + g.size, 0);
   let got = 0;
   for (const [k, g] of groups.entries()) {
-    const src = sources[g.kind], type = TYPE[g.kind];
+    const src = sources[g.kind];
     const label = `${MEDIA}を取り込んでいます ${k + 1}/${groups.length}（${packName({ level: g.lv, kind: g.kind })}）`;
     for (const n of g.names) {
       const f = src.get(n);
-      try { await cache.put(audioKey(n, g.kind), new Response(f, { headers: { "Content-Type": type } })); }
+      try { await cache.put(audioKey(n, g.kind), new Response(f, { headers: { "Content-Type": typeOf(g.kind, n) } })); }
       catch (e) { if (e.name === "QuotaExceededError") throw new Error("この端末の空きが足りなくなりました。済んだ分は使えます。空きを作ってから、もう一度取り込んでください。"); throw new Error(`ファイルを読めません：${f.webkitRelativePath || n}（${e.name}）。選び直してください。`); }
       got += f.size; progress(`${label}  ${mb(got)} / ${mb(total)}`, got / total);
     }

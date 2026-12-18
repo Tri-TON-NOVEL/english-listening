@@ -13,6 +13,7 @@ const write = d => { try { sessionStorage.setItem(KEY, JSON.stringify(d)); } cat
 const clean = hash => (hash || "").replace(/\/p\d+$/, "").replace(/^#\/?$/, ""); // 一覧から来た印（/p…）は場所に含めない
 const same = (a, b) => a.book === b.book && clean(a.hash) === clean(b.hash);
 const fields = () => [...document.querySelectorAll('#view textarea, #view input[type="text"], #view input:not([type])')];
+const box = () => material ? null : document.getElementById("card"); // 単語・問題の画面は、問題の枠の中が動く
 
 let where = () => null; // いまの場所 { hash, label } を返す
 const bar = document.createElement("section");
@@ -23,7 +24,7 @@ bar.innerHTML = '<button type="button" class="back-go">‹ 元の場所へ戻る
 export function leaveFor(to) {
   const at = where();
   if (!at) return;
-  const place = { book: BOOK, hash: clean(at.hash), label: at.label, y: Math.round(scrollY), fields: fields().map(x => x.value) };
+  const place = { book: BOOK, hash: clean(at.hash), label: at.label, y: Math.round(box() ? box().scrollTop : scrollY), fields: fields().map(x => x.value) };
   if (same(place, to)) return;
   write([...list().filter(p => !same(p, place)), place].slice(-10));
 }
@@ -41,7 +42,9 @@ function restore() {
   sessionStorage.removeItem(RESTORE);
   const now = fields();
   if (now.length === p.fields.length) now.forEach((x, i) => { if (p.fields[i]) x.value = p.fields[i]; });
-  if (material) scrollTo(0, p.y);
+  // 画面の位置。単語・問題の画面は、データを読んで組み立て終わるまで待つ
+  const go = (n = 0) => { const b = box(); if (!b) return scrollTo(0, p.y); if (b.scrollHeight >= p.y + b.clientHeight || n > 30) b.scrollTop = p.y; else setTimeout(() => go(n + 1), 100); };
+  go();
 }
 bar.querySelector(".back-go").onclick = () => {
   if (isBusy()) return tell(BUSY_TEXT);

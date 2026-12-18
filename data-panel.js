@@ -15,17 +15,17 @@ const quizSpec = (audio, what) => ({
   slots: [{ key: "dist", label: `問題データ（${quiz?.file}）`, file: true, accept: ".json,application/json", keep: /\.json$/i, sum: fs => classifyFiles(fs).data ? "問題データ あり" : `${quiz.file} ではありません` }, SOUNDS],
   canImport: p => !!classifyFiles(p.dist).data, canUpload: p => !!classifyFiles(p.dist).data && !!p.sounds.length
 });
-// 教科書・鬼シリーズ：1つのフォルダに、文章（json）と原本の画像（jpg）が入っている
+// 教科書・鬼シリーズ：1つのフォルダに、文章（json）と原本の画像（jpg）が入っている。リスニングの鬼は本の音声（ltrack-001.mp3 など）も
 const pagesText = fs => {
   const { data, page } = classifyFiles(fs);
-  return [`${material.file} ${data ? "あり" : "なし"}`, ...material.parts.map(p => { const all = pagesOfPart(p), n = all.filter(f => page.has(f)).length; return `${n === all.length ? "✓ " : ""}${p.name} の原本 ${n} / ${all.length} 枚`; })].join("\n");
+  return [`${material.file} ${data ? "あり" : "なし"}`, ...material.parts.map(p => { const all = pagesOfPart(p), n = all.filter(f => page.has(f)).length; return `${n === all.length ? "✓ " : ""}${p.name}${p.ext ? "" : " の原本"} ${n} / ${all.length} ${p.ext ? "個" : "枚"}`; })].join("\n");
 };
 const bookSpec = (choices) => ({
-  uses: `<b>books-data</b> の中の <b>${material?.folder}</b> フォルダ（文章の ${material?.file} と、原本の画像 ${material?.parts[0].id}-001.jpg など）。`,
+  uses: `<b>books-data</b> の中の <b>${material?.folder}</b> フォルダ（文章の ${material?.file} と、原本の画像 ${material?.parts[0].id}-001.jpg など${material?.parts.some(p => p.ext) ? "。リスニングの鬼の音声 ltrack-001.mp3 なども" : ""}）。`,
   local: `この端末で ${material?.folder} フォルダを選んで取り込みます。文章を直したときは、${material?.file} だけ選べば入れ替わります（原本の画像と記録はそのまま）。`,
   ios: `${material?.folder} フォルダの中のファイルを全部選びます（何回かに分けてもかまいません）。`,
   pickLabel: "取り込む原本", choices,
-  slots: [{ key: "dist", label: `${material?.folder} フォルダ`, accept: ".json,.jpg,application/json,image/jpeg", keep: /\.(json|jpg)$/i, sum: pagesText }],
+  slots: [{ key: "dist", label: `${material?.folder} フォルダ`, accept: ".json,.jpg,.mp3,application/json,image/jpeg,audio/mpeg", keep: /\.(json|jpg|mp3)$/i, sum: pagesText }],
   canImport: p => !!classifyFiles(p.dist).data,
   canUpload: p => { const { data, page } = classifyFiles(p.dist); return !!data && material.parts.every(x => pagesOfPart(x).every(f => page.has(f))); }
 });
@@ -44,7 +44,7 @@ const SPEC = {
   goi: () => quizSpec("Goi1000_0001.mp3", "合成音"),
   forest: () => bookSpec([["すべて（約230MB）", null], ["なし（文章だけ）", () => []]]),
   taizen: () => bookSpec([["すべて（約350MB）", null], ["なし（目次だけ）", () => []]]),
-  oni: () => bookSpec([["4冊すべて（約280MB）", null], ["英文法の鬼だけ（約70MB）", parts("grammar")], ["ライティングの鬼だけ（約70MB）", parts("writing")], ["英熟語の鬼だけ（約70MB）", parts("idioms")], ["英文法とライティング（約140MB）", parts("grammar", "writing")], ["英文法・ライティング・英熟語（約210MB）", parts("grammar", "writing", "idioms")], ["なし（文章だけ）", () => []]])
+  oni: () => bookSpec([["4冊すべて（リスニングの音声も。約390MB）", null], ["英文法の鬼だけ（約70MB）", parts("grammar")], ["ライティングの鬼だけ（約70MB）", parts("writing")], ["英熟語の鬼だけ（約70MB）", parts("idioms")], ["リスニングの鬼だけ（音声も。約180MB）", parts("listening", "ltrack")], ["英文法とライティング（約140MB）", parts("grammar", "writing")], ["英文法・ライティング・英熟語（約210MB）", parts("grammar", "writing", "idioms")], ["4冊の原本（音声なし。約280MB）", parts("grammar", "writing", "idioms", "listening")], ["なし（文章だけ）", () => []]])
 };
 const spec = SPEC[SET]();
 const picked = { a: {}, b: {} };
@@ -125,7 +125,7 @@ export function setupData(hooks) {
     const size = (packs.reduce((a, p) => a + p.size, 0) / 1048576).toFixed(0) + "MB", made = `データ作成 ${st?.built ? new Date(st.built).toLocaleString("ja-JP") : "-"}`;
     const have = p => { const want = levelsOfPart(p), lv = new Set(packs.map(x => x.level)); return want.every(l => lv.has(l)) ? "✓ あり" : want.some(l => lv.has(l)) ? "一部だけ（もう一度取り込むと続きから）" : "なし"; };
     $("d-device").textContent = !st ? hooks.dev?.() || "まだ取り込んでいません。"
-      : material ? `取り込み済み（原本の画像 ${size}）／${made}\n` + material.parts.map(p => `${p.name} の原本：${have(p)}`).join("\n")
+      : material ? `取り込み済み（${material.parts.some(p => p.ext) ? "原本の画像と音声" : "原本の画像"} ${size}）／${made}\n` + material.parts.map(p => `${p.name}${p.ext ? "" : " の原本"}：${have(p)}`).join("\n")
       : `取り込み済み: ${hooks.describe(packs)}（音声 ${size}）／${made}`;
   }
   function renderSlots() {

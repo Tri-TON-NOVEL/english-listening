@@ -162,3 +162,23 @@ dialog.original[open] { display: flex; flex-direction: column; }
 .built .blank { flex: 1 0 40px; border-bottom: 2px solid var(--line); }
 .quiz { scroll-margin-top: 110px; }
 #view h3.topic { font-size: 17px; line-height: 1.5; color: var(--ja); margin: 26px 0 8px; }
+/* 英語リスニングの鬼100則：本の音声・練習・答え・書き取り */
+#view button.track { padding: 3px 12px; font-size: 13.5px; margin: 0 0 0 10px; color: var(--ja); border-color: var(--accent); white-space: nowrap; }
+#view button.track.on { background: var(--accent); color: #fff; }
+p.track-line { margin: 14px 0 6px; } #view p.track-line button.track { margin-left: 0; }
+h3.sec { font-size: 17px; margin: 30px 0 10px; padding: 8px 14px; background: var(--accent-soft); border-radius: 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+h3.sec.lp, h3.sec.tip { background: none; border-left: 4px solid var(--accent); border-radius: 0; padding: 2px 12px; }
+details.answer-box { border: 1px solid var(--line); border-radius: 12px; padding: 4px 16px; margin: 18px 0; }
+details.answer-box > summary { cursor: pointer; padding: 10px 0; font-weight: 700; color: var(--ja); }
+details.answer-box[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 4px; }
+.listening p.q { margin: 8px 0; line-height: 1.7; } .listening p.q .ja { display: block; color: var(--muted); font-size: 15px; } .listening p.q .opt { color: var(--muted); }
+.item.dict { margin: 10px 0; } .item.dict + .item.dict { margin-top: 14px; padding-top: 14px; }
+.item.dict .row { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; margin: 6px 0; }
+.item.dict input { flex: 1 1 260px; min-width: 0; font-size: 17px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--text); }
+.item.dict p.answer .ja { font-weight: 400; font-size: 15px; color: var(--muted); }
+.list.tracks li { justify-content: flex-start; } #view .list.tracks button.track { margin: 0; min-width: 96px; }
+.player { position: fixed; left: 0; right: 0; bottom: 0; z-index: 20; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px max(14px, env(safe-area-inset-left)) calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface); border-top: 2px solid var(--accent); box-shadow: 0 -4px 16px rgba(0, 0, 0, .08); }
+.player[hidden] { display: none; } .player strong { font-size: 14.5px; flex: 1 1 100%; }
+.player button, .player select { border: 1px solid var(--line); background: var(--surface); color: var(--text); border-radius: 999px; padding: 5px 13px; font-size: 14px; }
+body.has-player { padding-bottom: 110px; }

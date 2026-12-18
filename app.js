@@ -401,11 +401,13 @@ $("card").addEventListener("click", e => {
 // 記憶したフレーズの一覧から来たとき（#/s0123/p… の形）に、その項目を開く
 const placeNow = () => { const it = player.current; return it && { href: "#/" + encodeURIComponent(keyOf(it)), label: it.kind === "sentence" ? (isQuiz ? "問題 " : "例文 ") + it.s.id : `単語 ${it.w.no}（Lv.${it.w.level}）` }; };
 setupPhrases(placeNow);
-setupBack(() => { const p = placeNow(); return p && { hash: p.href, label: p.label }; });
+// 元の場所として覚えるときは、解説を開いていたかも入れる（"#/s0592/ex"。大全のさくいんなどから戻ったとき、解説を開いた状態に戻す）
+setupBack(() => { const p = placeNow(); return p && { hash: p.href + (exOpen ? "/ex" : ""), label: p.label }; });
 function openFromHash() {
-  const [, k] = location.hash.split("/"); if (!k || !data) return;
+  const [, k, more] = location.hash.split("/"); if (!k || !data) return;
   history.replaceState(null, "", location.pathname);
   gotoKey(decodeURIComponent(k));
+  if (more === "ex" && !exOpen) { exOpen = true; renderCard(); }
 }
 addEventListener("hashchange", openFromHash);
 

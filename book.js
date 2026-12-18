@@ -13,16 +13,19 @@ const QUIZ = {
 // 読む本・解く本（教科書と鬼シリーズ）。取り込みの単位は「まとまり（set）」。鬼シリーズは原本を互いに参照するので、1つのまとまりにする
 //   need: 取り込むデータに必ず入っている本（英熟語は後から足したので、入っていない古いデータも受け付ける）
 //   file: 文章のデータ / parts: 原本の画像（名前は「id-ページ3桁.jpg」。フォルダの名前が分からない iPhone でも、ファイル名だけで見分けられる）
+//     ext: "mp3" の組は本の音声（「id-番号3桁.mp3」）。画像と同じように取り込み・Drive に保存する
 export const SETS = {
   forest: { name: "総合英語Forest 6th", books: ["forest"], file: "forest.json", folder: "forest", store: "forest-book-v1", base: "./_forest/", drive: "f6k-",
     parts: [{ id: "forest", name: "総合英語Forest 6th", first: 17, last: 640, label: "p." }] },
-  oni: { name: "鬼シリーズ", books: ["grammar", "writing", "idioms"], need: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
+  oni: { name: "鬼シリーズ", books: ["grammar", "writing", "idioms", "listening"], need: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
     parts: [{ id: "grammar", name: "英文法の鬼100則", first: 1, last: 440, label: "PDF " }, { id: "idioms", name: "英熟語の鬼100則", first: 1, last: 438, label: "PDF " },
-      { id: "listening", name: "英語リスニングの鬼100則", first: 1, last: 438, label: "PDF " }, { id: "writing", name: "英語ライティングの鬼100則", first: 1, last: 446, label: "PDF " }] },
+      { id: "listening", name: "英語リスニングの鬼100則", first: 1, last: 438, label: "PDF " }, { id: "writing", name: "英語ライティングの鬼100則", first: 1, last: 446, label: "PDF " },
+      { id: "ltrack", name: "英語リスニングの鬼100則の音声", first: 1, last: 228, label: "音声 ", ext: "mp3" }] }, // 音声は最後に足す（前の組の番号を変えないため）
   taizen: { name: "真・英文法大全", books: ["taizen"], file: "taizen.json", folder: "taizen", store: "taizen-book-v1", base: "./_taizen/", drive: "t1k-", // 画像の番号は PDF のページ。印刷されたページとの対応は taizen.json の printed
     parts: [{ id: "taizen", name: "真・英文法大全", first: 1, last: 904, label: "PDF " }] }
 };
-export const pageFile = (id, n) => `${id}-${String(n).padStart(3, "0")}.jpg`;
+const extOf = id => Object.values(SETS).flatMap(s => s.parts).find(p => p.id === id)?.ext || "jpg";
+export const pageFile = (id, n) => `${id}-${String(n).padStart(3, "0")}.${extOf(id)}`;
 
 // 左上のリストに出す本。page: その本の画面。set: データのまとまり。本を増やすときは、ここに足す
 export const BOOKS = {
@@ -33,6 +36,7 @@ export const BOOKS = {
   taizen: { name: "真・英文法大全", page: "taizen.html", set: "taizen" },
   grammar: { name: "英文法の鬼100則", page: "grammar.html", set: "oni" },
   idioms: { name: "英熟語の鬼100則", page: "idioms.html", set: "oni" },
+  listening: { name: "英語リスニングの鬼100則", page: "listening.html", set: "oni" },
   writing: { name: "英語ライティングの鬼100則", page: "writing.html", set: "oni" }
 };
 const picked = document.documentElement.dataset.book;
@@ -44,12 +48,12 @@ export const QUIZ_BOOKS = QUIZ;
 export const isQuiz = !!quiz;
 export const BOOK_NAME = BOOKS[BOOK].name;
 // 「取り込むデータ」の名前（まとまりごと）
-export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング・英熟語）" };
+export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング・英熟語・リスニング）" };
 export const DATASET_NAME = DATASETS[SET];
 // 選んだファイルの名前から、どの本のデータかを見分ける（違う本のものを選んだときに知らせる）
 export function guessSet(files) {
   const has = re => files.some(f => re.test(f.name));
-  for (const [id, s] of Object.entries(SETS)) if (has(new RegExp("^" + s.file.replace(".", "\\.") + "$", "i")) || has(new RegExp(`^(${s.parts.map(p => p.id).join("|")})-\\d{3}\\.jpg$`, "i"))) return id;
+  for (const [id, s] of Object.entries(SETS)) if (has(new RegExp("^" + s.file.replace(".", "\\.") + "$", "i")) || has(new RegExp(`^(${s.parts.map(p => p.id).join("|")})-\\d{3}\\.(jpg|mp3)$`, "i"))) return id;
   if (has(/^goi-?questions.*\.json$|^Goi1000_\d{4}\.mp3$/i)) return "goi";
   if (has(/^questions.*\.json$|^Deru1000_\d{4}\.mp3$/i)) return "deru";
   if (has(/^data\.json$/i)) return "uew";
@@ -59,14 +63,14 @@ export function guessSet(files) {
 // ---- 原本の画像のまとめ方（取り込み・Drive への保存は、50ページずつを1組にする） ----
 const PER = 50;
 export const pageLevel = file => { // 画像の名前 → 組の番号（この本の画像でなければ null）
-  const m = /^([a-z]+)-(\d{3})\.jpg$/.exec(file), i = m ? material.parts.findIndex(p => p.id === m[1]) : -1;
+  const m = /^([a-z]+)-(\d{3})\.(jpg|mp3)$/.exec(file), i = m ? material.parts.findIndex(p => p.id === m[1] && (p.ext || "jpg") === m[3]) : -1;
   if (i < 0 || +m[2] < material.parts[i].first || +m[2] > material.parts[i].last) return null;
   return (i + 1) * 100 + Math.ceil(m[2] / PER);
 };
 export const partOfLevel = lv => material.parts[Math.floor(lv / 100) - 1];
 export const pagesOfPart = p => Array.from({ length: p.last - p.first + 1 }, (_, i) => pageFile(p.id, p.first + i));
 export const levelsOfPart = p => [...new Set(pagesOfPart(p).map(pageLevel))];
-export const pageLevelName = lv => { const p = partOfLevel(lv), k = lv % 100; return `${p.name} ${Math.max(p.first, (k - 1) * PER + 1)}〜${Math.min(p.last, k * PER)}ページ`; };
+export const pageLevelName = lv => { const p = partOfLevel(lv), k = lv % 100; return `${p.name} ${Math.max(p.first, (k - 1) * PER + 1)}〜${Math.min(p.last, k * PER)}${p.ext ? "番" : "ページ"}`; };
 // 保存した形を確かめる（形の違うデータで上書きしない）
 export function readMaterial(json) {
   const bad = () => new Error(`${material.file} の中身が「${DATASET_NAME}」のものではありません。選び直してください。`);
