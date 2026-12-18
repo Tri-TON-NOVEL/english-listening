@@ -11,11 +11,12 @@ const QUIZ = {
   goi: { name: "語彙・熟語1000問", last: 1000, audio: "Goi1000_", store: "goi-book-v1", base: "./_goi/", drive: "g1k-", record: "goi-", file: "goi-questions.json" }
 };
 // 読む本・解く本（教科書と鬼シリーズ）。取り込みの単位は「まとまり（set）」。鬼シリーズは原本を互いに参照するので、1つのまとまりにする
+//   need: 取り込むデータに必ず入っている本（英熟語は後から足したので、入っていない古いデータも受け付ける）
 //   file: 文章のデータ / parts: 原本の画像（名前は「id-ページ3桁.jpg」。フォルダの名前が分からない iPhone でも、ファイル名だけで見分けられる）
 export const SETS = {
   forest: { name: "総合英語Forest 6th", books: ["forest"], file: "forest.json", folder: "forest", store: "forest-book-v1", base: "./_forest/", drive: "f6k-",
     parts: [{ id: "forest", name: "総合英語Forest 6th", first: 17, last: 640, label: "p." }] },
-  oni: { name: "鬼シリーズ", books: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
+  oni: { name: "鬼シリーズ", books: ["grammar", "writing", "idioms"], need: ["grammar", "writing"], file: "oni.json", folder: "oni", store: "oni-book-v1", base: "./_oni/", drive: "o1k-",
     parts: [{ id: "grammar", name: "英文法の鬼100則", first: 1, last: 440, label: "PDF " }, { id: "idioms", name: "英熟語の鬼100則", first: 1, last: 438, label: "PDF " },
       { id: "listening", name: "英語リスニングの鬼100則", first: 1, last: 438, label: "PDF " }, { id: "writing", name: "英語ライティングの鬼100則", first: 1, last: 446, label: "PDF " }] },
   taizen: { name: "真・英文法大全", books: ["taizen"], file: "taizen.json", folder: "taizen", store: "taizen-book-v1", base: "./_taizen/", drive: "t1k-", // 画像の番号は PDF のページ。印刷されたページとの対応は taizen.json の printed
@@ -31,6 +32,7 @@ export const BOOKS = {
   forest: { name: "総合英語Forest 6th", page: "forest.html", set: "forest" },
   taizen: { name: "真・英文法大全", page: "taizen.html", set: "taizen" },
   grammar: { name: "英文法の鬼100則", page: "grammar.html", set: "oni" },
+  idioms: { name: "英熟語の鬼100則", page: "idioms.html", set: "oni" },
   writing: { name: "英語ライティングの鬼100則", page: "writing.html", set: "oni" }
 };
 const picked = document.documentElement.dataset.book;
@@ -42,7 +44,7 @@ export const QUIZ_BOOKS = QUIZ;
 export const isQuiz = !!quiz;
 export const BOOK_NAME = BOOKS[BOOK].name;
 // 「取り込むデータ」の名前（まとまりごと）
-export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング）" };
+export const DATASETS = { uew: "究極の英単語", deru: "でる1000問", goi: "語彙・熟語1000問", forest: "総合英語Forest 6th", taizen: "真・英文法大全", oni: "鬼シリーズ（英文法・ライティング・英熟語）" };
 export const DATASET_NAME = DATASETS[SET];
 // 選んだファイルの名前から、どの本のデータかを見分ける（違う本のものを選んだときに知らせる）
 export function guessSet(files) {
@@ -69,7 +71,7 @@ export const pageLevelName = lv => { const p = partOfLevel(lv), k = lv % 100; re
 export function readMaterial(json) {
   const bad = () => new Error(`${material.file} の中身が「${DATASET_NAME}」のものではありません。選び直してください。`);
   if (!json || json.set !== SET) throw bad();
-  if (SET === "forest" ? !json.chapters?.length : SET === "taizen" ? !json.parts?.length || !json.printed?.length : !material.books.every(b => json[b]?.lessons?.length)) throw bad();
+  if (SET === "forest" ? !json.chapters?.length : SET === "taizen" ? !json.parts?.length || !json.printed?.length : !(material.need || material.books).every(b => json[b]?.lessons?.length)) throw bad();
   return json;
 }
 

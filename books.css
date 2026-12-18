@@ -146,3 +146,19 @@ dialog.original[open] { display: flex; flex-direction: column; }
 .shelf h2 { font-size: 17px; margin: 8px 0 4px; } .shelf ul { list-style: none; padding: 0; margin: 0; }
 .shelf li { display: flex; align-items: center; gap: 6px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .shelf li a { flex: 1; } #view .shelf .unmark { min-height: 0; padding: 0 8px; border: 0; background: none; color: var(--muted); font-size: 16px; }
+/* 英熟語の鬼100則（idioms.js） */
+#view p.lead { color: var(--ja); font-weight: 700; }
+.idiom-list { list-style: none; margin: 0 0 18px; padding: 12px 16px; background: var(--accent-soft); border-radius: 12px; line-height: 1.7; }
+.idiom-list li { padding: 3px 0; } #view .idiom-list a { font-weight: 700; text-decoration: none; }
+#view h3.idiom { font-size: 19px; line-height: 1.5; margin: 30px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); scroll-margin-top: 110px; }
+#view h3.idiom:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+#view h3.idiom .en { color: var(--ja); margin-right: 10px; } #view h3.idiom .mean { font-size: 16px; }
+.ex .note-line { font-size: 14.5px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+#view .chip { font-family: Georgia, "Times New Roman", serif; font-size: 17px; padding: 6px 12px; border-radius: 999px; }
+#view .chip.on { background: var(--accent-soft); border-color: var(--accent); }
+#view .chips .chip:disabled { display: none; }
+#view p.built { min-height: 2.6em; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; padding: 8px 12px; border: 1px dashed var(--line); border-radius: 12px; font-family: Georgia, "Times New Roman", serif; font-size: 17px; }
+.built .blank { flex: 1 0 40px; border-bottom: 2px solid var(--line); }
+.quiz { scroll-margin-top: 110px; }
+#view h3.topic { font-size: 17px; line-height: 1.5; color: var(--ja); margin: 26px 0 8px; }

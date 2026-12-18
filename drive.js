@@ -22,7 +22,7 @@ const KINDS = material ? ["page"] : ["en", "ja"];
 const TYPE = { en: "audio/mpeg", ja: "audio/mp4", page: "image/jpeg" };
 const levelList = level => [...new Set(KINDS.flatMap(k => [...level[k].values()]))].sort((a, b) => a - b);
 const packName = p => material ? pageLevelName(p.level) : isQuiz ? lvName(p.level) : `${lvName(p.level)} ${p.kind === "en" ? "英語" : "日本語"}`;
-const countsOf = d => SET === "forest" ? { chapters: d.chapters.length } : SET === "taizen" ? { lessons: d.parts.flatMap(p => p.chapters.flatMap(c => c.sections.flatMap(s => s.items))).length } : material ? { lessons: material.books.reduce((n, b) => n + d[b].lessons.length, 0) } : isQuiz ? { questions: d.questions.length } : { words: d.words.length, sentences: d.sentences.length };
+const countsOf = d => SET === "forest" ? { chapters: d.chapters.length } : SET === "taizen" ? { lessons: d.parts.flatMap(p => p.chapters.flatMap(c => c.sections.flatMap(s => s.items))).length } : material ? { lessons: material.books.reduce((n, b) => n + (d[b]?.lessons?.length || 0), 0) } : isQuiz ? { questions: d.questions.length } : { words: d.words.length, sentences: d.sentences.length };
 const summaryOf = d => Object.entries(countsOf(d)).map(([k, n]) => `${{ chapters: "テーマ", lessons: "項目", questions: "問題", words: "単語", sentences: "例文" }[k]} ${n}`).join("・");
 const MODE_KEY = "uew-send-mode";            // 前回通った送り方 { size, via }
 export const CLIENT_KEY = "uew-drive-client";
