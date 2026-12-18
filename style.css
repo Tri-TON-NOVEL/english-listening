@@ -379,12 +379,8 @@ html:not([data-book="uew"]) .tabs button:not([data-mode]) { display: inline-bloc
 html:not([data-book="uew"]) .book-select { max-width: 13em; }
 @media (max-width: 420px) { .book-page .tabs { flex: none; gap: 0; } .book-page .tabs button { padding: 6px 9px; font-size: 14px; } .book-page .book-select { flex: 1 1 auto; padding: 5px 4px 5px 8px; font-size: 13px; } }
 /* ---- 元の場所へ戻る ---- */
-.backbar { display: flex; align-items: center; gap: 10px; padding: 6px 12px; background: var(--accent-soft); border-bottom: 1px solid var(--line); }
-.backbar[hidden] { display: none; }
-.backbar button { border-radius: 999px; border: 1px solid var(--accent); font-size: 13px; padding: 5px 12px; white-space: nowrap; flex: none; }
-.backbar .back-go { background: var(--accent); color: #fff; font-weight: 600; }
-.backbar .back-off { background: transparent; color: var(--text); border-color: transparent; min-width: 36px; }
-.backbar .back-label { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.35; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.subbar .back-go { flex: none; }
+.subbar .back-go[hidden] { display: none; }
 .top .icon { white-space: nowrap; flex: none; } .top .book-select { min-width: 0; flex: 0 1 auto; }
 
 /* 問題の解説の下：真・英文法大全のさくいん */

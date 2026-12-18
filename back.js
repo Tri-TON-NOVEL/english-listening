@@ -1,4 +1,4 @@
-// 「元の場所へ戻る」：ほかの本や、記憶したフレーズの場所へ移ったとき、上の段の下に帯を出して、移る前の場所へ戻れるようにする。
+// 「戻る」：ほかの本や、記憶したフレーズの場所へ移ったとき、上の2段目の左端に小さな「戻る」ボタンを出して、移る前の場所へ戻れるようにする。
 // 移る前の場所は、このタブを閉じるまで覚えておく（新しいものが最後）。1件の形: { book, hash, label, y, fields }
 //   y: 画面の位置　fields: 入力途中の文字
 "use strict";
@@ -16,9 +16,8 @@ const fields = () => [...document.querySelectorAll('#view textarea, #view input[
 const box = () => material ? null : document.getElementById("card"); // 単語・問題の画面は、問題の枠の中が動く
 
 let where = () => null; // いまの場所 { hash, label } を返す
-const bar = document.createElement("section");
-bar.className = "backbar"; bar.hidden = true; bar.setAttribute("aria-label", "元の場所");
-bar.innerHTML = '<button type="button" class="back-go">‹ 元の場所へ戻る</button><span class="back-label"></span><button type="button" class="back-off" aria-label="「元の場所へ戻る」を消す" title="消す">×</button>';
+const bar = document.createElement("button"); // 上の2段目の左端に出す、小さな「戻る」だけのボタン
+bar.type = "button"; bar.className = "back-go icon"; bar.hidden = true; bar.textContent = "‹ 戻る"; bar.title = "移る前の場所へ戻る";
 
 // 移る直前に呼ぶ。to: 行き先 { book, hash }
 export function leaveFor(to) {
@@ -33,8 +32,7 @@ function draw() {
   while (at && d.length && same(d.at(-1), at)) d.pop(); // ほかの方法で元の場所に戻っていたら、もう案内しない
   write(d);
   const p = d.at(-1);
-  bar.hidden = !p; document.body.classList.toggle("has-back", !!p);
-  if (p) bar.querySelector(".back-label").textContent = BOOKS[p.book].name + "：" + p.label;
+  bar.hidden = !p;
 }
 function restore() {
   const p = read(RESTORE);
@@ -46,7 +44,7 @@ function restore() {
   const go = (n = 0) => { const b = box(); if (!b) return scrollTo(0, p.y); if (b.scrollHeight >= p.y + b.clientHeight || n > 30) b.scrollTop = p.y; else setTimeout(() => go(n + 1), 100); };
   go();
 }
-bar.querySelector(".back-go").onclick = () => {
+bar.onclick = () => {
   if (isBusy()) return tell(BUSY_TEXT);
   const d = list(), p = d.pop();
   if (!p) return draw();
@@ -55,11 +53,10 @@ bar.querySelector(".back-go").onclick = () => {
   goBook(p.book, { hash: p.hash || (BOOKS[p.book].set ? "#/" : "") });
   draw();
 };
-bar.querySelector(".back-off").onclick = () => { write([]); draw(); };
 
 export function setupBack(now) {
   where = now;
-  document.querySelector(".subbar").after(bar);
+  document.querySelector(".subbar").prepend(bar);
   // ほかの本への普通のリンク（教科書で読む・Must 12 など）
   document.addEventListener("click", e => {
     const a = e.target.closest?.("a[href]");

@@ -118,7 +118,6 @@ dialog.original[open] { display: flex; flex-direction: column; }
   .ex .acts { grid-column: 1 / -1; grid-row: auto; margin-top: 6px; } .order li { flex-wrap: wrap; } .order .en { flex: 1 1 80%; }
   .original .bar { gap: 6px; padding-left: 8px; padding-right: 8px; } .original .bar button { padding: 6px 10px; } .original .bar strong { min-width: 3.6em; } .original .bar .name { visibility: hidden; }
 }
-.has-back #view h2 { scroll-margin-top: 156px; } .has-back #toc { top: 146px; max-height: calc(100dvh - 156px); }
 
 /* ---- 真・英文法大全（ページの画像を読む画面） ---- */
 #view .leaf { margin: 0 0 18px; padding: 0; border-radius: 8px; overflow: hidden; background: var(--surface); }
@@ -129,7 +128,7 @@ dialog.original[open] { display: flex; flex-direction: column; }
 #view .items a { display: grid; grid-template-columns: 4.2em minmax(0, 1fr) auto; gap: 8px; padding: 11px 0; text-decoration: none; color: var(--text); line-height: 1.55; } #view .items a:hover { color: var(--ja); }
 .items .no, .items .pg { color: var(--muted); font-size: 14.5px; white-space: nowrap; }
 .letters { display: flex; flex-wrap: wrap; gap: 6px; } #view .letters button { min-width: 42px; min-height: 42px; padding: 6px 10px; }
-#view .leaf { scroll-margin-top: 110px; } .has-back #view .leaf { scroll-margin-top: 156px; }
+#view .leaf { scroll-margin-top: 110px; }
 #view .leaf.here { outline: 3px solid var(--accent); outline-offset: 2px; }
 .hits .term { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); } .hits .term > span { display: flex; flex-wrap: wrap; gap: 4px 10px; }
 /* 大全：間違えた問題 */
