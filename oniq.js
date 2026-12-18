@@ -35,8 +35,9 @@ const acts = (text, ja) => { const box = h("span"); box.innerHTML = actButtons(t
 const button = (label, onclick, primary) => h("button", { type: "button", class: primary ? "primary" : null, onclick }, label);
 const two = n => String(n).padStart(2, "0");
 const mustName = l => "Must " + two(l.no) + "　" + l.title;
-// 解説の **太字** だけを太字にする（ほかは文字のまま）
-const rich = text => String(text).split(/\*\*(.+?)\*\*/).map((s, i) => i % 2 ? h("b", {}, s) : s);
+// 解説の **太字** を太字に、原本で四角に囲まれた記号（データでは [A]・[人] など）を四角で囲む。英語の小文字が入った [ ] は、文の区切りなのでそのまま
+const boxed = s => s.split(/\[([^\[\]a-z]*[^\[\]a-z\s][^\[\]a-z]*)\]/).map((t, i) => i % 2 && t.length <= 12 ? h("span", { class: "box" }, t) : i % 2 ? "[" + t + "]" : t);
+const rich = text => String(text).split(/\*\*(.+?)\*\*/).flatMap((s, i) => i % 2 ? [h("b", {}, boxed(s))] : boxed(s));
 const para = (text, cls) => h("p", { class: cls }, rich(text));
 const allQs = l => [...l.questions.map(q => ({ ...q, kind: q.type })), ...l.review.map(q => ({ ...q, kind: "order" }))];
 const status = no => { const r = state.q[no]; return r ? h("span", { class: "sub" }, r.ok ? "　前回：○" : "　前回：×（" + r.misses + "回）") : ""; };
@@ -88,7 +89,8 @@ function renderError(q) {
     const b = h("button", { type: "button", class: "under", onclick: () => pick(s) }, h("sup", {}, s), a[i + 1]);
     marks.push([s, b]); return b;
   }).filter(x => x != null));
-  const fixed = q.fix ? q.stem.replace(/\[(\d):([^\]]*)\]/g, (_, n, t) => n === q.answer ? q.fix : t).replace(/\s+/g, " ").trim() : "";
+  const rep = q.rep ?? q.fix; // rep: 直し方の欄から取り出した、下線部に入れる語句（削除なら空）
+  const fixed = rep != null ? q.stem.replace(/\[(\d):([^\]]*)\]/g, (_, n, t) => n === q.answer ? rep : t).replace(/\s+/g, " ").replace(/ ([.,?!])/g, "$1").trim() : "";
   const { box, drawHead } = frame(q, [line, h("p", { class: "sub" }, "不自然な下線部を押します。")], result);
   function pick(n) {
     const ok = n === q.answer;
@@ -136,7 +138,7 @@ function showLesson(no) {
   const lesson = lessons[k], prev = lessons[k - 1], next = lessons[k + 1];
   here = { href: "#/" + no, label: mustName(lesson) };
   document.title = lesson.title + "｜" + about.name;
-  const rel = [...lesson.related.grammar.map(n => h("a", { href: "grammar.html#/" + n }, "英文法の鬼100則 Must " + n)),
+  const rel = [...lesson.related.grammar.map(n => /^\d+$/.test(n) ? h("a", { href: "grammar.html#/" + n }, "英文法の鬼100則 Must " + n) : h("a", { href: "grammar.html#/" }, "英文法の鬼100則 " + n)), // 章で示すところは目次へ
     ...lesson.related.idioms.map(n => h("a", { href: "idioms.html#/" + n }, "英熟語の鬼100則 Must " + n))];
   const col = lesson.column;
   view.replaceChildren(

@@ -3,7 +3,7 @@
 // ブラウザの HTTP キャッシュ（GitHub Pages は約10分）を使わず、毎回サーバーに確かめるので、push した直後から新しい版になる。
 // 書籍データ（単語データ・音声）はここでは扱わない（Drive 連携で端末に保存する）。
 // ファイルを変えたら CACHE の番号を上げる（ui.js の APP_VERSION も合わせる）。
-const CACHE = "eng-app-v96";
+const CACHE = "eng-app-v97";
 const FILES = ["./", "index.html", "forest.html", "taizen.html", "grammar.html", "writing.html", "idioms.html", "listening.html", "oniq.html", "style.css", "books.css", "ui.js", "shell.js", "forest.js", "taizen.js", "taizen-links.js", "idioms.js", "listening.js", "oniq.js", "drill.js", "figure.js", "reads.js", "original.js", "ai.js", "speech.js", "lookup.js", "phrases.js", "back.js", "books-sync.js", "data-panel.js", "app.js", "player.js", "book.js", "data.js", "text.js", "drive.js", "progress.js", "judge.js", "openai.js", "explain.js", "music.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", e => {
